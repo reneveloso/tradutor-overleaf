@@ -1,0 +1,91 @@
+# Tradutor PT → EN para Overleaf
+
+Extensão para Chrome e Edge. Você escreve em português numa janelinha sobre o Overleaf, confere a tradução e ela entra no ponto do cursor.
+
+## Instalar
+
+1. Baixe o projeto em **Code → Download ZIP** e extraia numa pasta que você não vá apagar.
+2. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** e escolha a pasta `extension`.
+4. Na página de opções que se abre, cole sua chave de API da Anthropic, criada no [Claude Console](https://platform.claude.com/settings/keys).
+5. Recarregue as páginas do Overleaf que já estavam abertas.
+
+Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto não tem servidor.
+
+## Usar
+
+| Ação | Como |
+|---|---|
+| Abrir ou fechar | Botão **PT → EN** no canto da página, ícone da extensão ou `Alt+T` |
+| Traduzir | Escreva e pare por um instante, ou aperte `Enter` |
+| Inserir no cursor | `Enter` de novo, depois de conferir |
+| Corrigir o inglês antes | `Tab` e edite; `Enter` insere |
+| Quebrar linha | `Shift+Enter` |
+| Traduzir um trecho que já está no Overleaf | Selecione o trecho e clique em **Traduzir** (ou `Alt+T`); confira e aperte `Enter`. O original vira comentário (`%`) e a tradução entra abaixo; desmarque **Manter o original como comentário** para só trocar. O cursor volta ao editor |
+| Revisar um trecho, em português ou inglês | Selecione e clique em **Revisar** (ou `Alt+R`); aceite ou ignore cada sugestão |
+| Alterar um trecho com LaTeX | Selecione, clique em **Alterar**, complete o `/latex` com o pedido (por exemplo, `adicione uma coluna de desvio padrão`) e aperte `Enter` |
+| Inserir sem conferir | Ligue **Direto**: cada frase completa entra sozinha e continua na janela |
+| Apagar ou mudar uma frase no modo direto | Apague ou altere em português: o Overleaf acompanha |
+| Esvaziar a janela sem mexer no Overleaf | **Limpar** |
+| Dar um comando | Comece com `/` e aperte `Enter`, confira o LaTeX e aperte `Enter` de novo |
+| Ditar texto | **Ditar texto** ou `Alt+V`; `Enter` encerra e traduz, outro `Enter` insere |
+| Ditar um comando | **Ditar comando** ou `Alt+C`, e diga, por exemplo, "tabela com três colunas" |
+| Desfazer | Clique no editor do Overleaf e use `Ctrl+Z` |
+
+### Comandos
+
+- `/latex` seguido de qualquer pedido: `/latex lista com os três objetivos`, `/latex equação do erro quadrático médio`
+- `/tabela 3 colunas com método, erro e tempo`
+- `/figura resultados com legenda Evolução do erro`: procura a imagem no projeto. Se houver mais de uma parecida, ou nenhuma, mostra uma lista para escolher.
+- A palavra `latex` é opcional: `/equação do erro quadrático médio` também funciona.
+
+Com um trecho selecionado no Overleaf, o comando **altera o trecho** em vez de inserir algo novo. A conferência mostra em vermelho o que sai e em verde o que entra. Para inserir algo novo, desfaça a seleção antes.
+
+Comandos só rodam com `Enter` e sempre passam pela conferência, mesmo no modo direto. Se o LaTeX precisar de um pacote que não aparece no preâmbulo, a IA é instruída a avisar num comentário na primeira linha.
+
+### Revisão
+
+Cada sugestão mostra o trecho, a proposta e o motivo, e diz se é correção ou melhoria. Clique no trecho para vê-lo no texto. Nada muda no Overleaf até você aceitar. O idioma é mantido, e a IA é instruída a não alterar o sentido, os dados nem as citações.
+
+### Ditado
+
+Na primeira vez, o navegador pede acesso ao microfone para o Overleaf. O reconhecimento não coloca pontuação: a IA faz isso ao traduzir. Você também pode dizer "vírgula", "ponto final" ou "novo parágrafo". O que é ditado sempre passa pela conferência, mesmo no modo direto.
+
+### Contexto e glossário
+
+Em **Contexto**, use os arquivos deste projeto ou de outro projeto seu como referência, e mantenha o glossário. Os arquivos são uma cópia do momento em que você clicou: clique de novo para atualizar.
+
+### Modo direto
+
+Uma frase que você corrigiu à mão no Overleaf não é mais alterada pela janela no modo direto. A ligação vale até usar **Limpar**, desligar o modo direto, trocar de arquivo ou recarregar a página.
+
+## Privacidade e custo
+
+- O texto traduzido, os trechos perto do cursor, os arquivos marcados e o glossário vão direto do navegador para a API da Anthropic. A extensão não usa outro servidor.
+- O Claude Opus 5.6, modelo padrão, exige que a Anthropic retenha os dados por 30 dias. Considere isso para textos sigilosos.
+- No ditado, o áudio vai para o serviço de voz do navegador: Google no Chrome, Microsoft no Edge.
+- A chave fica no armazenamento da extensão, sem criptografia, fora do alcance da página do Overleaf.
+- Cada pausa na digitação pode gerar um pedido pago. O contexto usa cache, então as frases seguintes, com menos de 5 minutos de intervalo, custam bem menos que a primeira.
+
+## Limites conhecidos
+
+- A ligação com o editor usa um gancho que o Overleaf oferece a extensões, mas sem garantia de estabilidade. Se ele mudar, `extension/src/page-bridge.js` é o arquivo a ajustar.
+- O contexto aceita até 300 mil caracteres. O que não couber é listado na janela, nunca cortado em silêncio.
+- O ditado depende do reconhecimento de voz do navegador e de internet.
+
+## Autor e licença
+
+Criado por Renê Rodrigues Veloso (rene.veloso@unimontes.br). Licença [MIT](LICENSE). Projeto independente, sem vínculo com o Overleaf nem com a Anthropic. A versão instalada aparece em **Opções**, na seção **Sobre**.
+
+## Problemas e sugestões
+
+Use as [issues](https://github.com/reneveloso/tradutor-overleaf/issues). Não inclua sua chave de API nem trechos sigilosos do seu artigo.
+
+## Testes
+
+```
+python tests/run.py    # lógica
+python tests/e2e.py    # extensão num Chrome descartável, com Overleaf e API simulados
+```
+
+Precisam de Python e Chrome ou Edge no Windows. O segundo usa também o `openssl` do Git e internet.

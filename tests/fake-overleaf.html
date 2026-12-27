@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Overleaf falso</title>
+<style>body{margin:0;font:14px sans-serif;background:#f4f5f6}#ed{height:100vh;background:#fff;margin-right:35%}.cm-editor{height:100%}</style>
+<div id="ed"></div>
+<script type="module">
+// Reproduz third-party-extensions.ts do Overleaf, com o CodeMirror 6 verdadeiro.
+import { EditorView, basicSetup } from 'https://esm.sh/codemirror@6.0.2';
+import { ViewPlugin } from 'https://esm.sh/@codemirror/view@6';
+import { EditorState } from 'https://esm.sh/@codemirror/state@6';
+const extensions = [];
+window.dispatchEvent(new CustomEvent('UNSTABLE_editor:extensions', { detail: { CodeMirror: { EditorView, ViewPlugin }, extensions } }));
+window.hooked = extensions.length;
+window.EditorState = EditorState; window.pluginExtensions = extensions;
+window.view = new EditorView({
+  parent: document.getElementById('ed'),
+  state: EditorState.create({ doc: '\\section{Results}\nThe error was measured.\n\nTexto já em português.\n', extensions: [basicSetup, EditorView.lineWrapping, extensions] }),
+});
+window.pageKeys = 0;
+document.addEventListener('keydown', () => window.pageKeys++);
+</script>

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Tradutor PT → EN para Overleaf",
+  "short_name": "Tradutor Overleaf",
+  "version": "0.9.2",
+  "description": "Escreva em português e insira em inglês no Overleaf, com conferência, contexto do projeto e glossário.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Abrir o tradutor", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "background": { "service_worker": "src/background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.anthropic.com/*"],
+  "commands": {
+    "toggle-panel": { "suggested_key": { "default": "Alt+T" }, "description": "Abrir ou fechar o tradutor" },
+    "dictate": { "suggested_key": { "default": "Alt+V" }, "description": "Ditar texto" },
+    "dictate-command": { "suggested_key": { "default": "Alt+C" }, "description": "Ditar um comando de LaTeX" },
+    "review": { "suggested_key": { "default": "Alt+R" }, "description": "Revisar o trecho selecionado" },
+    "edit-selection": { "description": "Alterar o trecho selecionado com um comando" }
+  },
+  "content_scripts": [
+    { "matches": ["https://*.overleaf.com/project/*"], "js": ["src/page-bridge.js"], "world": "MAIN", "run_at": "document_start" },
+    { "matches": ["https://*.overleaf.com/project/*"], "js": ["src/core.js", "src/zip.js", "src/panel-ui.js", "src/content.js"], "run_at": "document_idle" }
+  ]
+}
