@@ -7,7 +7,7 @@ Extensão para Chrome e Edge. Você escreve em português numa janelinha sobre o
 1. Baixe o projeto em **Code → Download ZIP** e extraia numa pasta que você não vá apagar.
 2. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e escolha a pasta `extension`.
-4. Na página de opções que se abre, cole sua chave de API da Anthropic, criada no [Claude Console](https://platform.claude.com/settings/keys).
+4. Na página de opções que se abre, leia o que é enviado, marque a autorização e cole sua chave de API da Anthropic, criada no [Claude Console](https://platform.claude.com/settings/keys).
 5. Recarregue as páginas do Overleaf que já estavam abertas.
 
 Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto não tem servidor.
@@ -28,7 +28,7 @@ Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto n�
 | Apagar ou mudar uma frase no modo direto | Apague ou altere em português: o Overleaf acompanha |
 | Esvaziar a janela sem mexer no Overleaf | **Limpar** |
 | Dar um comando | Comece com `/` e aperte `Enter`, confira o LaTeX e aperte `Enter` de novo |
-| Ditar texto | **Ditar texto** ou `Alt+V`; `Enter` encerra e traduz, outro `Enter` insere |
+| Ditar texto | **Ditar texto** ou `Alt+V`; fale e faça uma pausa: a tradução aparece, e `Enter` insere |
 | Ditar um comando | **Ditar comando** ou `Alt+C`, e diga, por exemplo, "tabela com três colunas" |
 | Desfazer | Clique no editor do Overleaf e use `Ctrl+Z` |
 
@@ -49,7 +49,7 @@ Cada sugestão mostra o trecho, a proposta e o motivo, e diz se é correção ou
 
 ### Ditado
 
-Na primeira vez, o navegador pede acesso ao microfone para o Overleaf. O reconhecimento não coloca pontuação: a IA faz isso ao traduzir. Você também pode dizer "vírgula", "ponto final" ou "novo parágrafo". O que é ditado sempre passa pela conferência, mesmo no modo direto.
+Na primeira vez, o navegador pede acesso ao microfone para o Overleaf. Ao ditar texto, uma pausa de cerca de um segundo e meio já inicia a tradução, e a extensão continua ouvindo: se você voltar a falar, ela se atualiza. Ao ditar um comando, aperte `Enter` para encerrar. O reconhecimento não coloca pontuação: a IA faz isso ao traduzir. Você também pode dizer "vírgula", "ponto final" ou "novo parágrafo". O que é ditado sempre passa pela conferência, mesmo no modo direto.
 
 ### Contexto e glossário
 
@@ -60,6 +60,8 @@ Em **Contexto**, use os arquivos deste projeto ou de outro projeto seu como refe
 Uma frase que você corrigiu à mão no Overleaf não é mais alterada pela janela no modo direto. A ligação vale até usar **Limpar**, desligar o modo direto, trocar de arquivo ou recarregar a página.
 
 ## Privacidade e custo
+
+Nada é enviado antes de você autorizar em Opções. Veja a [política de privacidade](PRIVACIDADE.md).
 
 - O texto traduzido, os trechos perto do cursor, os arquivos marcados e o glossário vão direto do navegador para a API da Anthropic. A extensão não usa outro servidor.
 - O Claude Opus 5.6, modelo padrão, exige que a Anthropic retenha os dados por 30 dias. Considere isso para textos sigilosos.

@@ -10,11 +10,12 @@ const PROJECT = { source: null, updated: null, files: [], glossary: [] };
 
 const getPrefs = async () => ({ ...DEFAULTS, ...(await chrome.storage.local.get('prefs')).prefs });
 const getKey = async () => (await chrome.storage.local.get('apiKey')).apiKey || '';
+const hasConsent = async () => (await chrome.storage.local.get('consent')).consent === true;
 const getProject = async (id) => ({ ...PROJECT, ...(await chrome.storage.local.get(`project:${id}`))[`project:${id}`] });
 
 const handlers = {
   async state({ projectId }) {
-    return { hasKey: !!(await getKey()), prefs: await getPrefs(), project: await getProject(projectId) };
+    return { hasKey: !!(await getKey()) && (await hasConsent()), prefs: await getPrefs(), project: await getProject(projectId) };
   },
   async savePrefs({ prefs }) {
     await chrome.storage.local.set({ prefs: { ...(await getPrefs()), ...prefs } });
@@ -31,6 +32,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
 });
 
 async function callClaude({ body, betas }, signal, onText) {
+  if (!(await hasConsent())) throw new Error('Abra Opções para autorizar o envio dos textos à IA.');
   // fetch direto porque a extensão não tem etapa de build para embutir o SDK oficial.
   const headers = {
     'content-type': 'application/json',

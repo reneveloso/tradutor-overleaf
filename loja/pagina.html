@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Artigo de demonstração</title>
+<style>
+  body { margin: 0; display: grid; grid-template: 38px 1fr / 56% 44%; height: 100vh; font: 13px "Segoe UI", sans-serif; background: #e9ecef; }
+  header { grid-column: 1 / 3; background: #2b3440; color: #dfe5ea; display: flex; align-items: center; padding: 0 16px; }
+  #ed { background: #fff; overflow: hidden; } .cm-editor { height: 100%; font-size: 13.5px; }
+  #pdf { padding: 18px 26px; overflow: hidden; }
+  #pdf div { background: #fff; box-shadow: 0 1px 5px #0003; height: 100%; padding: 30px 34px; box-sizing: border-box; font: 12.5px/1.5 Georgia, serif; text-align: justify; }
+  #pdf h2 { font-size: 15px; margin: 0 0 8px; }
+</style>
+<header>Artigo de demonstração</header>
+<div id="ed"></div>
+<div id="pdf"><div><h2>4&nbsp;&nbsp;Results</h2><p>Table 1 compares the proposed method with the baseline on the test set. All experiments were repeated ten times.</p><p>The proposed method reduces the mean squared error in every scenario.</p></div></div>
+<script type="module">
+import { EditorView, basicSetup } from 'https://esm.sh/codemirror@6.0.2';
+import { ViewPlugin } from 'https://esm.sh/@codemirror/view@6';
+import { EditorState } from 'https://esm.sh/@codemirror/state@6';
+const extensions = [];
+window.dispatchEvent(new CustomEvent('UNSTABLE_editor:extensions', { detail: { CodeMirror: { EditorView, ViewPlugin }, extensions } }));
+const doc = String.raw`\section{Results}
+\label{sec:results}
+
+Table~\ref{tab:comparison} compares the proposed method
+with the baseline on the test set. All experiments were
+repeated ten times.
+
+\begin{table}[ht]
+  \caption{Comparison of the methods.}
+  \label{tab:comparison}
+  \begin{tabular}{lc}
+    Method   & Error \\
+    Baseline & 0.142 \\
+    Proposed & 0.087 \\
+  \end{tabular}
+\end{table}
+
+The results shows that the method is very robust to noise.
+`;
+window.view = new EditorView({ parent: document.getElementById('ed'), state: EditorState.create({ doc, extensions: [basicSetup, EditorView.lineWrapping, extensions] }) });
+</script>

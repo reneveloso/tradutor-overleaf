@@ -5,6 +5,7 @@
   if (!projectId || document.querySelector('pten-panel')) return;
 
   const PAUSE = 800; // ms sem digitar antes de traduzir
+  const SPEECH_PAUSE = 1500; // ms sem falar antes de traduzir o ditado
   const host = document.createElement('pten-panel');
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = PTEN.PANEL_HTML;
@@ -69,8 +70,10 @@
     $('status').classList.toggle('error', error);
   }
   function idleHint() {
-    if (voice) say('Ouvindo… Enter encerra.');
-    else if (!state.hasKey) say('Falta a sua chave de API. Abra Opções para informar.', true);
+    if (voice) {
+      say(voice.isCommand ? 'Ouvindo… Enter encerra.' : ready ? 'Enter insere, ou continue falando.' : 'Ouvindo… Faça uma pausa para traduzir.');
+    }
+    else if (!state.hasKey) say('Abra Opções para informar a chave de API e autorizar o envio dos textos.', true);
     else if (replacing !== null) say(state.prefs.keepOriginal ? 'Enter comenta o original e insere a tradução.' : 'Enter troca o trecho pela tradução.');
     else if (state.prefs.direct) say('Modo direto: o que você escreve, muda ou apaga aqui vale no Overleaf.');
     else say('Enter insere. Tab edita o inglês.');
@@ -425,11 +428,19 @@
     rec.interimResults = true;
     rec.onresult = (e) => {
       if (voice !== mine) return;
-      mine.heard = Array.from(e.results, (r) => r[0].transcript).join(' ');
+      const heard = Array.from(e.results, (r) => r[0].transcript).join(' ');
+      if (heard === mine.heard) return;
+      mine.heard = heard;
       const { value, caret } = PTEN.placeDictation(mine.before, mine.heard, mine.after, isCommand);
       input.value = value;
       input.setSelectionRange(caret, caret);
       input.scrollTop = input.scrollHeight;
+      if (isCommand) return;
+      cancelJob();
+      setReady(false);
+      output.value = '';
+      idleHint();
+      timer = setTimeout(() => translateSpeech(mine), SPEECH_PAUSE);
     };
     rec.onerror = (e) => { mine.error = e.error; };
     rec.onend = () => { if (voice === mine) finishVoice(mine); };
@@ -440,9 +451,22 @@
     try { rec.start(); } catch (e) { dropVoice(); say(`Não consegui iniciar o ditado: ${e.message}`, true); }
   }
 
-  function finishVoice({ heard, error, isCommand, original }) {
+  // A pessoa parou de falar: traduz o que já foi dito, mas continua ouvindo.
+  function translateSpeech(mine) {
+    if (!mine.heard.trim()) return;
+    mine.sent = mine.heard;
+    voiced = true;
+    if (isDirect()) syncDirect(true);
+    else preview();
+  }
+
+  function finishVoice({ heard, sent, error, isCommand, original }) {
     voice = null;
     renderVoice();
+    if (sent && sent === heard && (job || ready)) { // já traduzido na pausa
+      if (ready) say('Confira o que foi ditado. Enter insere.');
+      return;
+    }
     if (!heard.trim()) {
       input.value = original;
       say(VOICE_ERRORS[error] || 'Não ouvi nada. Tente de novo.', true);
@@ -500,6 +524,7 @@
   // Conferência: insere (ou troca) o que está na tela.
   async function commit() {
     if (!ready || !output.value.trim()) return;
+    dropVoice();
     if (review) {
       const unit = review, text = output.value.trim();
       cancelJob();
@@ -578,7 +603,7 @@
     } else if (unit.text.startsWith('/')) say('Escreva comandos no fim do texto.', true);
     else if (unit.kind === 'delete') timer = setTimeout(() => apply(unit), 300);
     else if (force) translateUnit(unit);
-    else if (PTEN.endsSentence(unit.text)) timer = setTimeout(() => translateUnit(unit), PAUSE);
+    else if (voiced || PTEN.endsSentence(unit.text)) timer = setTimeout(() => translateUnit(unit), PAUSE);
     else say(unit.ids.length ? 'O Overleaf muda quando você terminar ou apagar a frase.' : 'Termine a frase ou aperte Enter.');
   }
 
@@ -626,14 +651,15 @@
   });
 
   input.addEventListener('input', onInput);
+  output.addEventListener('input', () => dropVoice()); // quem corrige o inglês encerra o ditado
   output.addEventListener('input', () => setReady(!job && (!!command || !!review || !isDirect()) && !!output.value.trim()));
   for (const field of [input, output]) {
     field.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { show(false); return; }
       if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
       e.preventDefault();
-      if (voice) voice.rec.stop();
-      else if (ready) commit();
+      if (ready) commit();
+      else if (voice) voice.rec.stop();
       else if (job && command) return;
       else if (isDirect()) syncDirect(true);
       else if (typedCommand()) runCommand(typedCommand());

@@ -192,6 +192,14 @@ def scenario(c, ext):
     check("sem chave, o painel avisa e não chama a API", not api_requests)
 
     opt.js("document.getElementById('key').value='sk-teste'; document.getElementById('form').requestSubmit()")
+    opt.until("document.getElementById('saved').textContent.includes('autorizar')", "opções avisam que falta autorizar")
+    p.js("window.dispatchEvent(new Event('focus'))"); time.sleep(.3)
+    p.js(el("input") + ".focus()"); p.type("Sem autorização."); time.sleep(1.2)
+    check("sem autorizar o envio, nada vai para a IA", not api_requests and "autorizar" in p.js(el("status") + ".textContent"), p.js(el("status") + ".textContent"))
+    p.js(el("clear") + ".click()")
+    check("a autorização não vem marcada", opt.js("document.getElementById('consent').checked") is False)
+    opt.js("document.getElementById('consent').click(); document.getElementById('form').requestSubmit()")
+    opt.until("document.getElementById('saved').textContent === 'Salvo.'", "autorização salva")
     opt.until("document.getElementById('saved').textContent !== ''", "opções salvas")
     opt.shot("opcoes")
     p.js("window.dispatchEvent(new Event('focus'))")
@@ -398,10 +406,18 @@ def scenario(c, ext):
     check("o ditado pede português do Brasil", p.js("mic.lang", True) == "pt-BR")
     hear("o método"); hear("o método reduz", " o erro")
     p.until(el("input") + ".value === 'o método reduz o erro'", "texto ditado aparece")
-    p.shot("voz"); time.sleep(1)
-    check("enquanto ouve, não gasta pedido", len(api_requests) == n)
-    p.enter(); p.until("!" + el("insert") + ".disabled", "ditado traduzido")
-    check("Enter encerra o ditado e mostra a tradução para conferir", p.js(DOC) == d0 and "dictated" in api_requests[-1]["body"]["messages"][0]["content"])
+    p.shot("voz"); time.sleep(.8)
+    check("enquanto a pessoa fala, não gasta pedido", len(api_requests) == n)
+    p.until("!" + el("insert") + ".disabled", "pausa na fala traduz", 4)
+    check("a pausa na fala traduz sem pontuação nem Enter, e continua ouvindo", p.js("!mic.aborted", True) is True and "Parar" in p.js(el("dictate") + ".textContent"))
+    hear("o método reduz", " o erro")
+    check("resultado repetido não refaz a tradução", p.js(el("insert") + ".disabled") is False)
+    hear("o método reduz", " o erro", " médio")
+    check("voltar a falar invalida a tradução anterior", p.js(el("insert") + ".disabled") is True)
+    p.until(el("output") + ".value === 'EN[o método reduz o erro médio]' && !" + el("insert") + ".disabled", "tradução atualizada", 4)
+    n = len(api_requests); p.js("mic.stop()", True); time.sleep(.3)
+    check("se o navegador encerrar depois da pausa, a tradução pronta continua", len(api_requests) == n and p.js(el("insert") + ".disabled") is False)
+    check("o ditado fica para conferir, sem inserir", p.js(DOC) == d0 and "dictated" in api_requests[-1]["body"]["messages"][0]["content"])
     p.js(el("clear") + ".click()")
     p.type("rascunho meu"); p.js(el("dictateCommand") + ".click()"); hear("tabela com duas colunas")
     p.until(el("input") + ".value === '/tabela com duas colunas'", "comando ditado")
@@ -483,8 +499,10 @@ def scenario(c, ext):
     doc_is("MANUAL[Três.] EN[Fica.]", "Limpar não apaga")
     check("Limpar esvazia a janela sem apagar no Overleaf", p.js(el("input") + ".value") == "")
     p.js(el("input") + ".focus()"); p.type("Velha."); doc_is("MANUAL[Três.] EN[Fica.] EN[Velha.]", "antes de trocar de arquivo")
-    p.js(FAKE_MIC, True); p.js(el("dictate") + ".click()"); hear("frase falada"); p.enter()
-    p.until("!" + el("insert") + ".disabled", "ditado no modo direto"); time.sleep(.5)
+    p.js(FAKE_MIC, True); p.js(el("dictate") + ".click()"); hear("frase errada")
+    p.until("!" + el("insert") + ".disabled", "ditado no modo direto", 4); time.sleep(.3)
+    edit("Velha. frase falada")
+    p.until(el("output") + ".value === 'EN[frase falada]' && !" + el("insert") + ".disabled", "correção sem pontuação", 4)
     doc_is("MANUAL[Três.] EN[Fica.] EN[Velha.]", "ditado espera conferência")
     p.enter(); doc_is("MANUAL[Três.] EN[Fica.] EN[Velha.] EN[frase falada]", "ditado inserido")
     edit("Velha."); doc_is("MANUAL[Três.] EN[Fica.] EN[Velha.]", "ditado apagado")
@@ -513,26 +531,31 @@ def scenario(c, ext):
     check("nenhum erro de JavaScript", not c.errors, c.errors)
 
 
-def main():
-    if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
+def run(handler, work):
+    """Abre o Chrome descartável com a extensão, contra o servidor falso, e chama work(chrome, id)."""
     openssl = shutil.which("openssl") or r"C:\Program Files\Git\mingw64\bin\openssl.exe"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=teste",
                         "-keyout", f"{tmp}/k.pem", "-out", f"{tmp}/c.pem"], check=True, capture_output=True, env={**os.environ, "MSYS_NO_PATHCONV": "1"})
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(f"{tmp}/c.pem", f"{tmp}/k.pem")
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
         srv.handle_error = lambda *a: None
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         c = Chrome(f"{tmp}/perfil", srv.server_port)
         try:
-            scenario(c, c.call("Extensions.loadUnpacked", path=str(ROOT / "extension"))["id"])
-            print("\ntudo passou")
+            work(c, c.call("Extensions.loadUnpacked", path=str(ROOT / "extension"))["id"])
         except Exception as e:
             print(f"\nFALHA: {e}\nerros da página: {c.errors}"); sys.exitcode = 1
             raise SystemExit(1)
         finally:
             c.proc.terminate(); c.proc.wait()
+
+
+def main():
+    if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
+    run(Handler, scenario)
+    print("\ntudo passou")
 
 
 if __name__ == "__main__":
