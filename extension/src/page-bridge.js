@@ -6,13 +6,56 @@
   const links = new Map();
   const intact = (l) => current.state.doc.sliceString(l.from, l.to).trim() === l.text.trim();
 
+  // ---------- comandos dentro do texto ----------
+  // "%[pt-en] texto", "%[en-pt] text" ou "%[latex] pedido", acionados pelo Enter no fim da linha.
+  const MARK = /^(\s*)%+\s*\[\s*(pt-en|en-pt|latex)\s*\]\s*(.*?)\s*$/i;
+  // Comentários com comando: id -> { source: último pedido atendido }. Em links, id é o comentário e outputId(id), o que ele gerou.
+  const inlines = new Map();
+  const outputId = (id) => `${id}:saida`;
+  let nextInline = 0;
+
+  // Roda durante a atualização do editor: só lê, e avisa o painel depois que ela termina.
+  function watchInline({ transactions, changes, startState, state: { doc } }) {
+    // Só o que a pessoa digita aqui conta; as edições de coautores não têm esse evento.
+    if (!transactions.some((t) => t.isUserEvent('input'))) return;
+    const edits = [];
+    changes.iterChanges((fromA, _toA, fromB, _toB, inserted) => edits.push({ fromA, fromB, text: inserted.toString() }));
+    if (edits.length !== 1) return;
+    const [{ fromA, fromB, text }] = edits;
+    const line = doc.lineAt(fromB), mark = line.text.match(MARK);
+    if (!mark) return;
+    let id = [...inlines.keys()].find((k) => links.has(k) && doc.lineAt(links.get(k).from).from === line.from);
+    const track = () => {
+      if (!id) inlines.set(id = `comando-${++nextInline}`, { source: null });
+      links.set(id, { from: line.from + mark[1].length, to: line.to, text: line.text });
+    };
+    if (!text.includes('\n')) {
+      // Marca digitada agora: o que houver abaixo dela não é uma tradução antiga.
+      if (!id && !MARK.test(startState.doc.lineAt(fromA).text)) track();
+      return;
+    }
+    if (!/^\n[ \t]*$/.test(text) || transactions.some((t) => t.isUserEvent('input.paste') || t.isUserEvent('input.drop'))) return;
+    const [, , kind, source] = mark;
+    if (!source || doc.line(line.number + 1).text.trim()) return; // sem pedido, ou Enter no meio da linha
+    const old = id && links.get(outputId(id));
+    if (old && inlines.get(id).source === source) return; // nada mudou: é só uma linha nova
+    let problem = null;
+    if (old && !intact(old)) problem = 'edited';
+    else if (!id && line.number + 2 <= doc.lines && doc.line(line.number + 2).text.trim()) problem = 'unknown';
+    track();
+    const detail = JSON.stringify({ id, kind: kind.toLowerCase(), source, problem });
+    queueMicrotask(() => document.dispatchEvent(new CustomEvent('pten:inline', { detail })));
+  }
+
   window.addEventListener('UNSTABLE_editor:extensions', (evt) => {
     const { CodeMirror, extensions } = evt.detail;
     extensions.push(CodeMirror.ViewPlugin.define((view) => {
       current = view;
       links.clear(); // outro arquivo foi aberto: as posições antigas não valem mais
+      inlines.clear();
       return {
-        update({ docChanged, selectionSet, changes, state }) {
+        update(update) {
+          const { docChanged, selectionSet, changes, state } = update;
           if (docChanged || selectionSet) {
             const { from, to } = state.selection.main;
             document.dispatchEvent(new CustomEvent('pten:selection', { detail: String(to - from) }));
@@ -23,6 +66,7 @@
             l.to = changes.mapPos(l.to, -1);
             if (l.from >= l.to) links.delete(id);
           }
+          watchInline(update);
         },
         destroy() { if (current === view) current = null; },
       };
@@ -79,6 +123,32 @@
       const l = links.get(id);
       if (!l) return { error: 'missing' };
       current.dispatch({ selection: { anchor: l.from, head: l.to }, scrollIntoView: true });
+      return { ok: true };
+    },
+    // Escreve o resultado de um comando do texto abaixo do comentário, ou no lugar do resultado anterior.
+    inline({ id, source, text }) {
+      const { state } = current, { doc } = state;
+      if (state.readOnly) return { error: 'readonly' };
+      const comment = links.get(id), line = comment && doc.lineAt(comment.from), mark = line?.text.match(MARK);
+      if (!mark) return { error: 'gone' };
+      const body = text.split('\n').map((l) => (l ? mark[1] + l : l)).join('\n');
+      const old = links.get(outputId(id));
+      if (old && !intact(old)) return { error: 'edited' };
+      let from = line.to, to = line.to, insert = `\n${body}`;
+      if (old) {
+        to = old.to;
+        // Some também a linha em branco que o Enter abriu; se algo foi escrito nela, fica.
+        if (doc.sliceString(line.to, old.from).trim()) { from = old.from; insert = body; }
+      }
+      const { head } = state.selection.main;
+      current.dispatch({
+        changes: { from, to, insert },
+        ...(old && head > from && head <= to ? { selection: { anchor: from + insert.length } } : {}),
+        userEvent: 'input',
+      });
+      const end = from + insert.length;
+      links.set(outputId(id), { from: end - body.length, to: end, text: body });
+      inlines.get(id).source = source;
       return { ok: true };
     },
     alive: ({ ids }) => ids.filter((id) => links.has(id)),

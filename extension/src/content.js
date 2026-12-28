@@ -574,6 +574,70 @@
   }
   const joined = (at, text) => PTEN.joinInsertion(at.selected ? at.selected.slice(-1) : at.before, text, at.after);
 
+  // ---------- comandos dentro do texto ----------
+  // O aviso fica fora do painel porque quem usa o comando está escrevendo no editor, talvez com a janela fechada.
+  const inlineJobs = new Map(); // comentário -> pedido em andamento
+  let noticeTimer = 0;
+  function notice(text, error = false) {
+    clearTimeout(noticeTimer);
+    $('notice').textContent = text;
+    $('notice').hidden = !text;
+    $('notice').classList.toggle('error', error);
+    if (error) noticeTimer = setTimeout(() => notice(''), 15000);
+  }
+  $('notice').addEventListener('click', () => notice(''));
+
+  const INLINE_ERRORS = {
+    edited: 'Você mudou o texto gerado, então ele foi mantido. Para gerar de novo, apague-o e aperte Enter no fim do comentário.',
+    unknown: 'Já há texto abaixo deste comentário. Se for uma tradução antiga, apague-a. Para continuar, aperte Enter de novo no fim do comentário.',
+    gone: 'O comentário não está mais no arquivo aberto. Nada foi inserido.',
+    readonly: INSERT_ERRORS.readonly,
+    'no-editor': INSERT_ERRORS['no-editor'],
+  };
+
+  async function runInline({ id, kind, source, problem }) {
+    inlineJobs.get(id)?.port?.disconnect();
+    const mine = { port: null };
+    inlineJobs.set(id, mine);
+    const active = () => inlineJobs.get(id) === mine;
+    const fail = (text) => { if (active()) { inlineJobs.delete(id); notice(text, true); } };
+    if (problem) { fail(INLINE_ERRORS[problem]); return; }
+    const isLatex = kind === 'latex';
+    notice(isLatex ? 'Gerando o LaTeX…' : 'Traduzindo…');
+    try {
+      if (!(await background('state')).hasKey) throw new Error('Abra Opções para informar a chave de API e autorizar o envio dos textos.');
+      const command = `/latex ${source.replace(/^\/\s*(?:latex\s+)?/i, '')}`;
+      const figure = isLatex ? await inlineFigure(command) : undefined;
+      const around = await editor('read', { nearby: PTEN.NEARBY, near: id, preamble: isLatex });
+      if (!active()) return;
+      const context = { before: around.before || '', after: around.after || '', preamble: around.preamble || '' };
+      mine.port = askAI(isLatex ? 'command' : 'translate', { ...(isLatex ? { command, figure } : { source, to: kind === 'en-pt' ? 'pt' : 'en' }), ...context }, async (m) => {
+        if (!active()) return;
+        if (m.error) { fail(m.error); return; }
+        if (!m.done) return;
+        if (!m.text) { fail('A IA não devolveu texto. Nada foi inserido.'); return; }
+        const { error } = await editor('inline', { id, source, text: m.text });
+        if (error) { fail(INLINE_ERRORS[error] || `Não consegui alterar o documento: ${error}`); return; }
+        if (!active()) return;
+        inlineJobs.delete(id);
+        if (!inlineJobs.size && !$('notice').classList.contains('error')) notice('');
+      });
+    } catch (e) { fail(e.message); }
+  }
+
+  // No texto não há lista para escolher: ou a figura é uma só, ou o aviso diz quais existem.
+  async function inlineFigure(command) {
+    const query = PTEN.figureQuery(command);
+    if (query === null) return undefined;
+    const paths = await listFigures().catch(() => { throw new Error('Não consegui listar os arquivos do projeto.'); });
+    if (!paths.length) throw new Error('Este projeto não tem figuras. Envie a imagem ao Overleaf primeiro.');
+    const found = PTEN.findFigures(query, paths);
+    if (found.length === 1) return found[0];
+    const list = found.length ? found : paths;
+    throw new Error(`${found.length ? 'Mais de uma figura combina' : 'Não achei essa figura'}. Escreva no comentário o nome de uma destas: ${list.slice(0, 6).join(', ')}${list.length > 6 ? '…' : ''}`);
+  }
+  document.addEventListener('pten:inline', (evt) => runInline(JSON.parse(evt.detail)));
+
   // ---------- modo direto ----------
   // O campo fica ligado ao documento: frase nova entra, frase alterada é retraduzida, frase apagada some.
   const sameUnit = (u, v) => u && v && u.kind === v.kind && u.index === v.index

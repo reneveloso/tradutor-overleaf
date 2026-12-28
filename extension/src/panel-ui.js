@@ -13,6 +13,10 @@
   :focus-visible { outline: 2px solid #6fd49b; outline-offset: 1px; }
   #launcher { position: fixed; right: 18px; bottom: 18px; z-index: 2147483000; background: #17362a; color: #e9f5ee; padding: 8px 13px; border-radius: 8px; font-weight: 600; box-shadow: 0 2px 10px #0005; }
   #launcher:hover { background: #1f4a39 !important; }
+  #notice { position: fixed; left: 18px; bottom: 18px; z-index: 2147483001; max-width: min(400px, 92vw); background: #17362a; color: #e9f5ee; padding: 8px 13px; font-size: 13px; line-height: 1.4; text-align: left; box-shadow: 0 2px 10px #0005; }
+  #notice:hover { background: #1f4a39 !important; }
+  #notice.error { background: #7d2c21; color: #fff; }
+  #notice.error:hover { background: #93362a !important; }
   #panel { position: fixed; z-index: 2147483000; width: 440px; height: 330px; min-width: 330px; min-height: 240px; max-width: 96vw; max-height: 94vh; resize: both; overflow: hidden;
     display: flex; flex-direction: column; color: #eef4f0; background: rgb(20 33 28 / var(--alpha, .88)); backdrop-filter: blur(7px);
     border: 1px solid #ffffff2b; border-radius: 10px; box-shadow: 0 10px 34px #0007; }
@@ -63,6 +67,7 @@
   .line { background: #ffffff17; }
 </style>
 <button id="launcher" title="Abrir o tradutor (Alt+T)">PT → EN</button>
+<button id="notice" role="status" title="Fechar o aviso" hidden></button>
 <section id="panel" role="dialog" aria-label="Tradutor PT para EN" hidden>
   <header id="drag">
     <b id="title">PT → EN</b>

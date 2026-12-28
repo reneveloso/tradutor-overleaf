@@ -53,7 +53,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             text = "```latex\n\\begin{table}\n\\end{table}\n```" if not fig else f"\\begin{{figure}}\n{fig}\n\\end{{figure}}"
         else:
             src = user.split("<source>\n")[1].split("\n</source>")[0]
-            text = f"EN[{src}]"
+            text = f"{'PT' if 'into Brazilian Portuguese:' in user else 'EN'}[{src}]"
             if "RECUSA" in src:
                 text, stop = "Par", "refusal"
         self.send_response(200)
@@ -431,6 +431,80 @@ def scenario(c, ext):
     p.js(el("dictate") + ".click()"); hear("mais isto"); p.type("!")
     check("digitar encerra o ditado sem perder o texto", p.js("mic.aborted", True) is True and "mais isto" in p.js(el("input") + ".value"), p.js(el("input") + ".value"))
     p.js(el("clear") + ".click()")
+
+    saved = p.js(DOC)
+    notice = el("notice")
+    def fresh(text, at=None):
+        """Troca o documento por text, sem evento de usuário, e põe o cursor no fim (ou em at)."""
+        p.js(f"view.dispatch({{changes:{{from:0, to:view.state.doc.length, insert:{json.dumps(text)}}}, selection:{{anchor:{len(text) if at is None else at}}}}}); view.focus()")
+    def full(text, what):
+        try: p.until(f"{DOC} === {json.dumps(text)}", what, 5)
+        except AssertionError as e: raise AssertionError(f"{e}; documento: {p.js(DOC)!r}; aviso: {p.js(notice + '?.textContent')!r}")
+    end_of = lambda word: p.js(f"{{const i={DOC}.indexOf({json.dumps(word)})+{len(word)}; view.dispatch({{selection:{{anchor:i}}}}); view.focus()}}")
+    fresh("Antes.\n")
+    p.type("%[pt-en] Olá mundo"); n = len(api_requests); time.sleep(1)
+    check("o comando no texto espera o Enter", len(api_requests) == n)
+    p.enter(); p.type("sigo")
+    full("Antes.\n%[pt-en] Olá mundo\nEN[Olá mundo]\nsigo", "tradução sob o comentário")
+    check("%[pt-en] insere a tradução abaixo do comentário, sem atrapalhar quem continua escrevendo", True)
+    u = api_requests[-1]["body"]["messages"][0]["content"]
+    check("o comando no texto leva o contexto em volta", "Antes." in u and "<source>\nOlá mundo\n</source>" in u, u)
+    end_of("Olá mundo"); p.type(" novo"); p.enter()
+    full("Antes.\n%[pt-en] Olá mundo novo\nEN[Olá mundo novo]\nsigo", "tradução trocada")
+    check("corrigir o português e teclar Enter troca a tradução, sem linha em branco sobrando", True)
+    p.type("X"); full("Antes.\n%[pt-en] Olá mundo novo\nEN[Olá mundo novo]X\nsigo", "cursor no fim da tradução")
+    end_of("mundo novo"); p.type("?"); p.enter()
+    full("Antes.\n%[pt-en] Olá mundo novo?\nEN[Olá mundo novo?]X\nsigo", "acréscimo preservado")
+    check("o que foi escrito depois da tradução fica quando ela é trocada", True)
+    end_of("EN[Olá"); p.type("Y")
+    n = len(api_requests); end_of("mundo novo?"); p.type("!"); p.enter()
+    p.until(notice + "?.hidden === false && " + notice + ".textContent.includes('mantido')", "aviso de texto editado")
+    check("tradução mexida à mão não é apagada", "EN[OláY mundo novo?]X" in p.js(DOC) and len(api_requests) == n)
+    p.shot("comando-no-texto")
+
+    fresh("  "); p.type("%[LaTeX] tabela com 2 colunas"); p.enter()
+    full("  %[LaTeX] tabela com 2 colunas\n  \\begin{table}\n  \\end{table}\n  ", "LaTeX sob o comentário")
+    check("%[latex] insere o LaTeX com o recuo do comentário", True)
+    fresh(""); p.type("%[latex] figura resultados"); p.enter()
+    p.until(DOC + ".includes('figuras/resultado.png')", "figura no texto", 5)
+    n = len(api_requests); fresh(""); p.type("%[latex] figura erro"); p.enter()
+    p.until(notice + ".textContent.includes('erro_treino.png')", "aviso de figura ambígua", 5)
+    check("%[latex] com figura ambígua avisa e não escreve nada", len(api_requests) == n and p.js(DOC) == "%[latex] figura erro\n")
+
+    fresh(""); p.type("%[en-pt] Hello world"); p.enter()
+    full("%[en-pt] Hello world\nPT[Hello world]\n", "tradução para o português")
+    end_of("Hello world"); p.type(" again"); p.enter()
+    full("%[en-pt] Hello world again\nPT[Hello world again]\n", "tradução para o português trocada")
+    check("%[en-pt] traduz do inglês para o português e também troca o resultado", True)
+    n = len(api_requests); old = "%[pt-en] Antigo\nOld one."
+    fresh(old, 15); p.enter()
+    p.until(notice + ".textContent.includes('Já há texto')", "aviso de comentário antigo", 5)
+    check("comentário que já estava no arquivo não ganha tradução duplicada", len(api_requests) == n and p.js(DOC) == "%[pt-en] Antigo\n\nOld one.")
+    p.js("view.dispatch({selection:{anchor:15}})"); p.enter()
+    p.until(DOC + ".startsWith('%[pt-en] Antigo\\nEN[Antigo]\\n')", "segundo Enter confirma", 5)
+    check("um segundo Enter confirma e traduz", True)
+    fresh("\nTexto seguinte.", 0); p.type("%[pt-en] Novo"); p.enter()
+    full("%[pt-en] Novo\nEN[Novo]\n\nTexto seguinte.", "comentário novo sobre texto existente")
+    check("comentário digitado agora traduz mesmo com texto abaixo", True)
+
+    n = len(api_requests)
+    fresh("%[pt-en] Coautor"); p.js("view.dispatch({changes:{from:view.state.doc.length, insert:'\\n'}})")
+    fresh("%[pt-en] Colado"); p.js("view.dispatch({changes:{from:view.state.doc.length, insert:'\\n'}, userEvent:'input.paste'})")
+    fresh("%[pt-en] Meio da linha", 12); p.enter()
+    fresh("Isto custa 5\\%[pt-en] x"); p.enter()
+    fresh(""); p.type("%[pt-en]"); p.enter(); time.sleep(.5)
+    check("edição de coautor, colagem, Enter no meio, \\% e comando vazio não disparam nada", len(api_requests) == n)
+    fresh(""); p.type("%[pt-en] RECUSA"); p.enter()
+    p.until(notice + ".textContent.includes('recusou')", "erro no aviso", 5)
+    check("se a IA falha, avisa e não escreve no texto", p.js(DOC) == "%[pt-en] RECUSA\n")
+    fresh(""); p.type("%[pt-en] Some logo"); p.enter(); fresh("limpo")
+    p.until(notice + ".textContent.includes('Nada foi inserido')", "comentário apagado", 5)
+    check("comentário apagado durante a espera não recebe nada", p.js(DOC) == "limpo")
+    fresh(""); p.type("%[pt-en] Desfaz"); p.enter(); full("%[pt-en] Desfaz\nEN[Desfaz]\n", "antes de desfazer")
+    p.c.call("Input.dispatchKeyEvent", p.s, type="keyDown", key="z", code="KeyZ", windowsVirtualKeyCode=90, modifiers=2)
+    full("%[pt-en] Desfaz\n", "tradução desfeita")
+    check("Ctrl+Z desfaz só o que foi inserido", True)
+    fresh(saved); p.js(el("input") + ".focus()")
 
     p.type("RECUSA isto.")
     p.until(el("status") + ".textContent.includes('recusou')", "erro de recusa")

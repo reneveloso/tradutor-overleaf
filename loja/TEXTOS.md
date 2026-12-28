@@ -29,12 +29,13 @@ O QUE ELE FAZ
 • Traduz o que você escreve, ou um trecho já selecionado, guardando o original como comentário se você quiser
 • Revisa trechos em português ou inglês, com sugestões e motivos para aceitar uma a uma
 • Cria LaTeX a partir de um pedido, como "/latex tabela com método, erro e tempo"
+• Atende comandos no próprio texto: escreva "%[pt-en] sua frase" num comentário, aperte Enter, e a tradução entra abaixo; "%[en-pt]" faz o inverso
 • Altera o trecho selecionado e destaca o que mudou
 • Aceita ditado, de texto e de comandos
 • Usa outros arquivos do projeto e um glossário para manter os termos consistentes
 
 VOCÊ NO CONTROLE
-Por padrão, nada entra no documento antes da sua conferência. Se preferir, o modo direto insere cada frase assim que você a termina.
+Na janela, por padrão, nada entra no documento antes da sua conferência. Os comandos escritos no próprio texto inserem o resultado logo abaixo. Se preferir, o modo direto insere cada frase assim que você a termina.
 
 O QUE É PRECISO
 • Uma chave de API da Anthropic, sua. O uso da API é pago e cobrado na sua conta
@@ -61,7 +62,7 @@ As capturas usam a extensão real sobre um editor de demonstração, com respost
 **Single purpose:**
 
 ```
-Ajudar a escrever artigos em LaTeX no Overleaf com IA: traduzir do português para o inglês, revisar e gerar ou alterar LaTeX no ponto do documento escolhido pelo usuário.
+Ajudar a escrever artigos em LaTeX no Overleaf com IA: traduzir entre português e inglês, revisar e gerar ou alterar LaTeX no ponto do documento escolhido pelo usuário.
 ```
 
 **Justificativa de `storage`:**

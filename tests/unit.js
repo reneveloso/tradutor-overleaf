@@ -265,6 +265,13 @@ function ok(v, msg) { if (!v) throw new Error(msg || 'esperado verdadeiro'); }
     const t = performance.now(), big = (w) => Array.from({ length: 20000 }, (_, i) => w + i).join(' ');
     C.diffWords(big('a'), big('b')); ok(performance.now() - t < 1500);
   });
+  await test('tradução para o português: pede o idioma, inverte o glossário e mantém o cache', () => {
+    const user = (r) => r.body.messages[0].content;
+    const pt = C.buildTranslateRequest({ ...base, to: 'pt' }), en = C.buildTranslateRequest(base);
+    ok(user(pt).includes('into Brazilian Portuguese:') && user(pt).includes('right to left'));
+    ok(!user(en).includes('Portuguese'));
+    eq(pt.body.system, en.body.system);
+  });
   await test('alteração: pedido leva trecho, comando e figuras, no mesmo prefixo', () => {
     const { body } = C.buildEditRequest({ ...base, command: '/centralize', passage: '\\begin{table}', figures: ['a.png'], preamble: '' });
     const user = body.messages[0].content;

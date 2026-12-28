@@ -143,6 +143,7 @@ Translating a <source>:
 - Keep LaTeX commands, math, labels, references and citation keys unchanged. Translate the readable text inside commands such as \\section, \\caption and \\textbf.
 - The result must compile: in plain prose write %, &, # and _ as \\%, \\&, \\# and \\_. Do not escape characters that are already escaped or that belong to LaTeX syntax.
 - Keep the source's paragraph breaks. Leave parts that are already in English as they are, fixing only clear errors.
+- The target is English unless the message asks for Brazilian Portuguese. In that case, write natural, precise academic Brazilian Portuguese, even if the surrounding text is in English, and leave parts that are already in Portuguese as they are; the other rules still apply.
 
 Carrying out a <command>, an instruction in Portuguese that describes the LaTeX to insert. It starts with a slash and may open with a shortcut word: /latex is a free request, and words such as /tabela or /figura name the element:
 - Write the LaTeX it asks for, with all readable text in English, following the conventions of similar elements already in the paper.
@@ -184,8 +185,10 @@ Always:
 
   const dictatedNote = (what) => `The ${what} was dictated and transcribed automatically: supply the missing punctuation and capitalization, treat spoken punctuation such as "vírgula", "ponto final" or "novo parágrafo" as punctuation, and fix words that the context shows were misheard.\n`;
 
-  PTEN.buildTranslateRequest = ({ source, dictated, ...ctx }) =>
-    writingRequest(ctx, `${dictated ? dictatedNote('source') : ''}Translate this text:\n<source>\n${source}\n</source>`);
+  const TO_PORTUGUESE = 'The glossary, if any, applies from right to left here. Translate this text into Brazilian Portuguese:';
+
+  PTEN.buildTranslateRequest = ({ source, dictated, to, ...ctx }) =>
+    writingRequest(ctx, `${dictated ? dictatedNote('source') : ''}${to === 'pt' ? TO_PORTUGUESE : 'Translate this text:'}\n<source>\n${source}\n</source>`);
 
   PTEN.buildCommandRequest = ({ command, figure, preamble, dictated, ...ctx }) =>
     writingRequest(ctx, `${preamble ? `<preamble>\n${preamble}\n</preamble>\n` : ''}${figure ? `<figure_path>${figure}</figure_path>\n` : ''}${dictated ? dictatedNote('command') : ''}Carry out this command:\n<command>\n${command}\n</command>`);

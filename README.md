@@ -28,6 +28,7 @@ Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto n�
 | Apagar ou mudar uma frase no modo direto | Apague ou altere em português: o Overleaf acompanha |
 | Esvaziar a janela sem mexer no Overleaf | **Limpar** |
 | Dar um comando | Comece com `/` e aperte `Enter`, confira o LaTeX e aperte `Enter` de novo |
+| Traduzir ou pedir LaTeX sem sair do texto | Num comentário, escreva `%[pt-en] texto`, `%[en-pt] text` ou `%[latex] pedido` e aperte `Enter` |
 | Ditar texto | **Ditar texto** ou `Alt+V`; fale e faça uma pausa: a tradução aparece, e `Enter` insere |
 | Ditar um comando | **Ditar comando** ou `Alt+C`, e diga, por exemplo, "tabela com três colunas" |
 | Desfazer | Clique no editor do Overleaf e use `Ctrl+Z` |
@@ -42,6 +43,22 @@ Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto n�
 Com um trecho selecionado no Overleaf, o comando **altera o trecho** em vez de inserir algo novo. A conferência mostra em vermelho o que sai e em verde o que entra. Para inserir algo novo, desfaça a seleção antes.
 
 Comandos só rodam com `Enter` e sempre passam pela conferência, mesmo no modo direto. Se o LaTeX precisar de um pacote que não aparece no preâmbulo, a IA é instruída a avisar num comentário na primeira linha.
+
+### Comandos dentro do texto
+
+Escreva o comando num comentário do próprio arquivo e aperte `Enter` no fim da linha. O resultado entra logo abaixo, e você pode continuar escrevendo enquanto espera:
+
+```latex
+%[pt-en] Este é um texto a ser traduzido.
+This is a text to be translated.
+```
+
+- `%[en-pt] This is a text to be translated.` faz o caminho inverso, do inglês para o português.
+- `%[latex] tabela com método, erro e tempo` gera LaTeX do mesmo jeito.
+- O resultado entra **sem conferência**, porque o original fica logo acima. `Ctrl+Z` desfaz.
+- Para refazer, mude o comentário e aperte `Enter` no fim dele: o resultado anterior é trocado. Se você já o tiver alterado, ele é mantido e um aviso aparece.
+- Cada comando ocupa uma linha. Só o seu `Enter` o aciona: abrir o arquivo, colar ou receber a edição de um coautor não faz nada.
+- Depois de recarregar a página ou trocar de arquivo, a extensão não sabe mais qual resultado é de qual comentário. Nesse caso, ela avisa antes de inserir outro.
 
 ### Revisão
 

@@ -10,7 +10,7 @@ Nada é enviado antes de você autorizar na página de Opções e informar a sua
 
 | Dado | Destino | Quando |
 |---|---|---|
-| Texto que você escreve, seleciona ou dita (depois de transcrito) para traduzir, revisar ou alterar, e os comandos | API da Anthropic | Quando você usa cada função. A tradução começa sozinha depois de uma pausa na digitação ou na fala |
+| Texto que você escreve, seleciona ou dita (depois de transcrito) para traduzir, revisar ou alterar, e os comandos | API da Anthropic | Quando você usa cada função. A tradução começa sozinha depois de uma pausa na digitação ou na fala. Os comandos `%[pt-en]`, `%[en-pt]` e `%[latex]`, escritos num comentário do documento, são enviados quando você aperta Enter no fim da linha |
 | Trechos do documento perto do cursor | API da Anthropic | Junto com cada pedido de tradução, revisão ou comando, para dar contexto |
 | Preâmbulo do LaTeX e nomes de figuras do projeto | API da Anthropic | Nos comandos e alterações que precisam deles |
 | Arquivos de contexto marcados e glossário | API da Anthropic | Junto com os pedidos, se você os adicionou |

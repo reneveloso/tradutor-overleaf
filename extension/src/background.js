@@ -74,7 +74,7 @@ chrome.runtime.onConnect.addListener((port) => {
       const { model, effort } = await getPrefs();
       const { files, glossary } = await getProject(msg.projectId);
       if (port.name === 'translate') {
-        const req = PTEN.buildTranslateRequest({ model, effort, files, glossary, before: msg.before, after: msg.after, source: msg.source, dictated: msg.dictated });
+        const req = PTEN.buildTranslateRequest({ model, effort, files, glossary, before: msg.before, after: msg.after, source: msg.source, dictated: msg.dictated, to: msg.to });
         send({ done: true, text: await callClaude(req, abort.signal, (text) => send({ text })) });
       } else if (port.name === 'command') {
         const { before, after, preamble, command, figure, dictated } = msg;
