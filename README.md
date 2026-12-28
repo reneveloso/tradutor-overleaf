@@ -4,11 +4,18 @@ Extensão para Chrome e Edge. Você escreve em português numa janelinha sobre o
 
 ## Instalar
 
+1. Abra a [página da extensão na Chrome Web Store](https://chromewebstore.google.com/detail/aibpeadepgiiffifhcochpcfbcnpkmin) e clique em **Usar no Chrome**. No Edge, permita antes extensões de outras lojas, se ele pedir.
+2. Na página de opções que se abre, leia o que é enviado, marque a autorização e cole sua chave de API da Anthropic, criada no [Claude Console](https://platform.claude.com/settings/keys).
+3. Recarregue as páginas do Overleaf que já estavam abertas.
+
+A loja analisa cada atualização, então a versão de lá pode estar um pouco atrás da descrita aqui.
+
+### Instalar a versão mais recente pelo GitHub
+
 1. Baixe o projeto em **Code → Download ZIP** e extraia numa pasta que você não vá apagar.
 2. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e escolha a pasta `extension`.
-4. Na página de opções que se abre, leia o que é enviado, marque a autorização e cole sua chave de API da Anthropic, criada no [Claude Console](https://platform.claude.com/settings/keys).
-5. Recarregue as páginas do Overleaf que já estavam abertas.
+4. Siga os passos 2 e 3 acima. Se também tiver a versão da loja, deixe só uma das duas ativada.
 
 Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto não tem servidor.
 
