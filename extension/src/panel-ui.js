@@ -6,7 +6,7 @@
   :host { all: initial; color-scheme: dark; }
   * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
   [hidden] { display: none !important; }
-  button, input, textarea { font-size: 13px; color: inherit; }
+  button, input, textarea { font-size: 13px; color: inherit; text-shadow: inherit; }
   button { cursor: pointer; border: 0; background: none; border-radius: 5px; padding: 4px 8px; }
   button:hover:not(:disabled) { background: #ffffff1c; }
   button:disabled { opacity: .45; cursor: default; }
@@ -18,7 +18,7 @@
   #notice.error { background: #7d2c21; color: #fff; }
   #notice.error:hover { background: #93362a !important; }
   #panel { position: fixed; z-index: 2147483000; width: 440px; height: 330px; min-width: 330px; min-height: 240px; max-width: 96vw; max-height: 94vh; resize: both; overflow: hidden;
-    display: flex; flex-direction: column; color: #eef4f0; background: rgb(20 33 28 / var(--alpha, .88)); backdrop-filter: blur(7px);
+    display: flex; flex-direction: column; color: #eef4f0; background: rgb(20 33 28 / var(--alpha, .7)); backdrop-filter: blur(4px); text-shadow: 0 0 3px #000c, 0 1px 1px #000a;
     border: 1px solid #ffffff2b; border-radius: 10px; box-shadow: 0 10px 34px #0007; }
   header { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; cursor: move; user-select: none; }
   header b { font-size: 13px; margin-right: auto; }
@@ -27,7 +27,7 @@
   #main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   textarea { flex: 1; min-height: 0; resize: none; border: 0; background: transparent; padding: 8px 12px; font-size: 14px; line-height: 1.5; }
   textarea:focus-visible { outline: 0; box-shadow: inset 3px 0 #6fd49b; }
-  textarea::placeholder { color: #b4c4bb; }
+  textarea::placeholder { color: #d3e0d8; }
   #output { background: #00000038; border-top: 1px solid #ffffff1f; }
   #voice { display: flex; gap: 4px; padding: 0 8px 4px; }
   #voice button { font-size: 12px; color: #c6d5cc; }
@@ -39,8 +39,8 @@
   #choices { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px; background: #00000038; border-top: 1px solid #ffffff1f; }
   #choices button { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; }
   footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px 8px 12px; border-top: 1px solid #ffffff1f; }
-  #status { flex: 1; font-size: 12px; line-height: 1.35; color: #c6d5cc; }
-  #status.error, #ctxStatus.error { color: #ffc2b3; }
+  #status { flex: 1; font-size: 12px; line-height: 1.35; color: #e0ebe4; }
+  #status.error, #ctxStatus.error { color: #ffd3c8; }
   .primary { background: #2f9562; color: #fff; font-weight: 600; padding: 6px 12px; }
   .primary:hover:not(:disabled) { background: #37a86f; }
   #drawer { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 12px; font-size: 13px; }

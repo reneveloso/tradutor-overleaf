@@ -5,6 +5,12 @@
   PTEN.CONTEXT_LIMIT = 300000; // caracteres, perto de 100 mil tokens
   PTEN.NEARBY = 2500; // caracteres lidos de cada lado do cursor
 
+  PTEN.OPACITY = 70; // opacidade padrão da janela, em %
+
+  // Até a 0.11.0 o padrão era 88 e ficava gravado junto com as outras preferências.
+  PTEN.upgradePrefs = (prefs, from) =>
+    (prefs.opacity === 88 && /^0\.(?:\d\.|10\.|11\.0$)/.test(from) ? { ...prefs, opacity: PTEN.OPACITY } : prefs);
+
   PTEN.projectIdFrom = (text) => {
     const s = String(text || '').trim();
     if (/^[0-9a-f]{24}$/i.test(s)) return s;

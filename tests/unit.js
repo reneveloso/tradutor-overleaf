@@ -272,6 +272,13 @@ function ok(v, msg) { if (!v) throw new Error(msg || 'esperado verdadeiro'); }
     ok(!user(en).includes('Portuguese'));
     eq(pt.body.system, en.body.system);
   });
+  await test('atualização: troca só a opacidade padrão antiga, uma única vez', () => {
+    eq(C.upgradePrefs({ opacity: 88, direct: true }, '0.11.0'), { opacity: 70, direct: true });
+    eq(C.upgradePrefs({ opacity: 88 }, '0.9.2'), { opacity: 70 });
+    eq(C.upgradePrefs({ opacity: 95 }, '0.11.0'), { opacity: 95 });
+    eq(C.upgradePrefs({ opacity: 88 }, '0.11.1'), { opacity: 88 });
+    eq(C.upgradePrefs({ opacity: 88 }, '0.12.0'), { opacity: 88 });
+  });
   await test('alteração: pedido leva trecho, comando e figuras, no mesmo prefixo', () => {
     const { body } = C.buildEditRequest({ ...base, command: '/centralize', passage: '\\begin{table}', figures: ['a.png'], preamble: '' });
     const user = body.messages[0].content;

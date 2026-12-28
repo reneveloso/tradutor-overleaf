@@ -31,6 +31,7 @@ Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto n�
 | Traduzir ou pedir LaTeX sem sair do texto | Num comentário, escreva `%[pt-en] texto`, `%[en-pt] text` ou `%[latex] pedido` e aperte `Enter` |
 | Ditar texto | **Ditar texto** ou `Alt+V`; fale e faça uma pausa: a tradução aparece, e `Enter` insere |
 | Ditar um comando | **Ditar comando** ou `Alt+C`, e diga, por exemplo, "tabela com três colunas" |
+| Mudar a transparência da janela | **Opções → Opacidade da janela** |
 | Desfazer | Clique no editor do Overleaf e use `Ctrl+Z` |
 
 ### Comandos

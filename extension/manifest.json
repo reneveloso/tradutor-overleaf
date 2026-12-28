@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tradutor PT → EN para Overleaf",
   "short_name": "Tradutor Overleaf",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Escreva em português e insira em inglês no Overleaf, com conferência, contexto do projeto e glossário.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },

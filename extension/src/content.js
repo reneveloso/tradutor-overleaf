@@ -16,7 +16,7 @@
   // Evita que o Overleaf trate o que é digitado aqui como atalho dele.
   for (const type of ['keydown', 'keyup', 'keypress', 'paste', 'copy', 'cut']) host.addEventListener(type, (e) => e.stopPropagation());
 
-  let state = { hasKey: false, prefs: { direct: false, opacity: 88 }, project: { files: [], glossary: [] } };
+  let state = { hasKey: false, prefs: { direct: false, opacity: PTEN.OPACITY }, project: { files: [], glossary: [] } };
   let timer = 0;
   let job = null; // tradução em andamento: { port, unit }
   let command = ''; // comando que está sendo executado ou conferido

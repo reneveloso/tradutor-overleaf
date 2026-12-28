@@ -189,6 +189,7 @@ def scenario(c, ext):
     p.js(el("launcher") + ".click()")
     p.until(el("panel") + ".hidden === false", "painel aberto")
     p.until(el("status") + ".textContent.includes('chave')", "avisa que falta a chave")
+    check("a janela abre com a transparência padrão", p.js(el("panel") + ".style.getPropertyValue('--alpha')") == "0.7")
     check("sem chave, o painel avisa e não chama a API", not api_requests)
 
     opt.js("document.getElementById('key').value='sk-teste'; document.getElementById('form').requestSubmit()")

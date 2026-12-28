@@ -5,7 +5,7 @@ const { PTEN } = globalThis;
 // Impede que os scripts injetados na página leiam o armazenamento (e a chave) diretamente.
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const DEFAULTS = { model: 'claude-opus-5-6', effort: 'low', opacity: 88, direct: false, keepOriginal: true, box: null };
+const DEFAULTS = { model: 'claude-opus-5-6', effort: 'low', opacity: PTEN.OPACITY, direct: false, keepOriginal: true, box: null };
 const PROJECT = { source: null, updated: null, files: [], glossary: [] };
 
 const getPrefs = async () => ({ ...DEFAULTS, ...(await chrome.storage.local.get('prefs')).prefs });
@@ -102,4 +102,9 @@ const tell = (tab, type) => tab?.id && chrome.tabs.sendMessage(tab.id, { type })
 chrome.action.onClicked.addListener((tab) => tell(tab, 'toggle'));
 const COMMANDS = { 'toggle-panel': 'toggle', dictate: 'dictate', 'dictate-command': 'dictateCommand', review: 'review', 'edit-selection': 'edit' };
 chrome.commands.onCommand.addListener((name, tab) => tell(tab, COMMANDS[name]));
-chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === 'install') chrome.runtime.openOptionsPage(); });
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  if (reason === 'install') chrome.runtime.openOptionsPage();
+  if (reason !== 'update') return;
+  const { prefs } = await chrome.storage.local.get('prefs');
+  if (prefs) await chrome.storage.local.set({ prefs: PTEN.upgradePrefs(prefs, previousVersion) });
+});
