@@ -180,10 +180,45 @@ Always:
   const glossaryBlock = (g) => g.length
     ? `<glossary>\n${g.map((t) => `${t.pt} => ${t.en}`).join('\n')}\n</glossary>\n` : '';
 
+  // O modelo escolhido define a empresa que recebe os textos.
+  PTEN.providerOf = (model) => (/^gpt-/.test(model) ? 'openai' : 'anthropic');
+  PTEN.COMPANY = { anthropic: 'Anthropic', openai: 'OpenAI' };
+
+  // Evita mandar a chave de uma empresa para a outra.
+  PTEN.keyProblem = (provider, key) => {
+    const other = /^sk-ant-/.test(key) ? 'anthropic' : /^sk-(?:proj|svcacct|admin)-/.test(key) ? 'openai' : provider;
+    return other === provider ? null : `A chave no campo da ${PTEN.COMPANY[provider]} é da ${PTEN.COMPANY[other]}. Troque de campo e salve de novo.`;
+  };
+
+  // Escreve o mesmo pedido no formato da Responses API.
+  const openaiRequest = (model, { system = [], messages, output_config: { effort, format } }) => {
+    // Só a parte fixa vai para o cache: gravar o resto custaria mais e não seria reaproveitado.
+    const developer = system.map(({ text, cache_control }) => ({
+      type: 'input_text', text, ...(cache_control ? { prompt_cache_breakpoint: { mode: 'explicit' } } : {}),
+    }));
+    return {
+      provider: 'openai',
+      betas: [],
+      body: {
+        model, stream: true, store: false,
+        max_output_tokens: 32000, // inclui o raciocínio
+        reasoning: { effort },
+        prompt_cache_options: { mode: 'explicit' },
+        input: [
+          ...(developer.length ? [{ role: 'developer', content: developer }] : []),
+          ...messages.map(({ role, content }) => ({ role, content: [{ type: 'input_text', text: content }] })),
+        ],
+        ...(format ? { text: { format: { type: 'json_schema', name: 'result', strict: true, schema: format.schema } } } : {}),
+      },
+    };
+  };
+
   const request = (model, body) => {
+    if (PTEN.providerOf(model) === 'openai') return openaiRequest(model, body);
     // O Haiku não tem fallback no servidor; nos demais, uma recusa indevida é refeita em outro modelo.
     const fb = !/haiku/.test(model);
     return {
+      provider: 'anthropic',
       body: { model, max_tokens: 16000, stream: true, ...body, ...(fb ? { fallbacks: 'default' } : {}) },
       betas: fb ? ['server-side-fallback-2026-07-01'] : [],
     };
@@ -342,7 +377,16 @@ Always:
     if (ev.type === 'message_delta' && ev.delta.stop_reason && ev.delta.stop_reason !== 'end_turn') {
       return { ...r, error: STOP_ERRORS[ev.delta.stop_reason] || `A resposta parou antes do fim (${ev.delta.stop_reason}).` };
     }
+    if (ev.type === 'response.output_text.delta') return { ...r, text: r.text + ev.delta };
+    if (ev.type === 'response.refusal.delta') return { ...r, error: STOP_ERRORS.refusal };
+    if (ev.type === 'response.completed') return { ...r, done: true };
+    if (ev.type === 'response.incomplete') {
+      const reason = ev.response?.incomplete_details?.reason;
+      return { ...r, error: { content_filter: STOP_ERRORS.refusal, max_output_tokens: STOP_ERRORS.max_tokens }[reason] || `A resposta parou antes do fim (${reason}).` };
+    }
+    if (ev.type === 'response.failed') return { ...r, error: PTEN.describeApiError(0, ev.response) };
     if (ev.type === 'error') {
+      if (!ev.error) return { ...r, error: PTEN.describeApiError(0, { error: ev }) }; // formato da OpenAI
       return { ...r, error: ev.error?.type === 'overloaded_error' ? PTEN.describeApiError(529, ev) : PTEN.describeApiError(0, ev) };
     }
     if (ev.type === 'message_stop') return { ...r, done: true };
@@ -350,7 +394,10 @@ Always:
   };
 
   PTEN.describeApiError = (status, body) => {
-    const msg = body?.error?.message || '';
+    const msg = body?.error?.message || '', code = body?.error?.code || '';
+    if (/^(?:credit_balance_exhausted|insufficient_quota)$/.test(code)) return 'Sua conta da API da OpenAI está sem créditos. Adicione créditos na plataforma da OpenAI.';
+    if (/_(?:spend|usage)_limit_exceeded$/.test(code)) return 'O limite de gasto da sua conta da OpenAI foi atingido. Ajuste-o na plataforma da OpenAI.';
+    if (/^(?:server_is_overloaded|server_error)$/.test(code)) status = 503;
     if (/credit balance/i.test(msg)) return 'Sua conta da API está sem créditos. Adicione créditos no Claude Console.';
     if (status === 401) return 'Chave de API inválida. Confira nas opções da extensão.';
     if (status === 429) return 'Limite de uso atingido. Espere um pouco e tente de novo.';

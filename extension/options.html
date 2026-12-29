@@ -34,22 +34,35 @@
   <fieldset>
     <legend>O que é enviado para fora do seu computador</legend>
     <ul>
-      <li><b>Para a API da Anthropic, com a sua chave:</b> o texto que você traduz, revisa ou altera, os comandos, os trechos do documento perto do cursor, o preâmbulo do LaTeX nos comandos, os nomes das figuras usadas, os arquivos de contexto marcados e o glossário.</li>
+      <li><b>Para a empresa do modelo que você escolher (Anthropic ou OpenAI), com a sua chave:</b> o texto que você traduz, revisa ou altera, os comandos, os trechos do documento perto do cursor, o preâmbulo do LaTeX nos comandos, os nomes das figuras usadas, os arquivos de contexto marcados e o glossário.</li>
       <li><b>Para o serviço de voz do navegador, só se você usar o ditado:</b> o áudio do microfone (Google no Chrome, Microsoft no Edge).</li>
     </ul>
     <p>O autor da extensão não recebe nada. Detalhes na <a href="https://github.com/reneveloso/tradutor-overleaf/blob/main/PRIVACIDADE.md" target="_blank" rel="noreferrer">política de privacidade</a>.</p>
-    <label class="check"><input id="consent" type="checkbox"> Entendi e autorizo esse envio</label>
+    <label class="check"><input id="consent" type="checkbox"> Entendi e autorizo o envio à Anthropic</label>
+    <label class="check"><input id="openaiConsent" type="checkbox"> Entendi e autorizo o envio à OpenAI</label>
+    <p>Marque só as que for usar. Os textos nunca passam de uma empresa para a outra sem você trocar o modelo.</p>
   </fieldset>
 
   <label for="key">Chave de API da Anthropic</label>
   <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
-  <p>Crie em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console</a>. O uso é cobrado na sua conta. A chave fica salva neste navegador, sem criptografia, e só é enviada à Anthropic. Vale definir um limite de gasto no Console.</p>
+  <p>Basta a chave da empresa do modelo escolhido. Crie em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console</a>. O uso é cobrado na sua conta. A chave fica salva neste navegador, sem criptografia, e só é enviada à Anthropic. Vale definir um limite de gasto no Console.</p>
+
+  <label for="openaiKey">Chave de API da OpenAI</label>
+  <input id="openaiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-proj-...">
+  <p>Crie na <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">plataforma da OpenAI</a>. Precisa de créditos da API: a assinatura do ChatGPT não os inclui. A chave fica salva do mesmo jeito e só é enviada à OpenAI. Ao salvar, o navegador pede permissão de acesso a api.openai.com.</p>
 
   <label for="model">Modelo</label>
   <select id="model">
-    <option value="claude-opus-5-6">Claude Opus 5.6: melhor qualidade</option>
-    <option value="claude-sonnet-5-6">Claude Sonnet 5.6: metade do preço</option>
-    <option value="claude-haiku-5-5">Claude Haiku 5.5: o mais barato</option>
+    <optgroup label="Anthropic">
+      <option value="claude-opus-5-6">Claude Opus 5.6: melhor qualidade</option>
+      <option value="claude-sonnet-5-6">Claude Sonnet 5.6: metade do preço do Opus</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5: o mais barato</option>
+    </optgroup>
+    <optgroup label="OpenAI">
+      <option value="gpt-6.3-astra">GPT-6.3 Astra: melhor qualidade</option>
+      <option value="gpt-6.2-sol">GPT-6.2 Sol: um quarto do preço do Astra</option>
+      <option value="gpt-6-luna">GPT-6 Luna: o mais barato</option>
+    </optgroup>
   </select>
 
   <label for="effort">Cuidado na tradução</label>
@@ -73,8 +86,9 @@
     <div><dt>Licença</dt><dd>MIT: livre para usar, modificar e redistribuir, mantendo o crédito</dd></div>
     <div id="repoRow" hidden><dt>Projeto</dt><dd id="repo"></dd></div>
   </dl>
-  <p>Projeto independente, sem vínculo com o Overleaf nem com a Anthropic.</p>
+  <p>Projeto independente, sem vínculo com o Overleaf, a Anthropic ou a OpenAI.</p>
 </section>
+<script src="src/core.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

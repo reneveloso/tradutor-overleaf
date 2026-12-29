@@ -286,6 +286,58 @@ function ok(v, msg) { if (!v) throw new Error(msg || 'esperado verdadeiro'); }
     eq(body.system, C.buildTranslateRequest(base).body.system);
   });
 
+  // ---------- OpenAI ----------
+  const gpt = { ...base, model: 'gpt-6.2-sol' };
+  await test('OpenAI: o modelo escolhido define a empresa', () => {
+    eq(['claude-opus-5-6', 'claude-haiku-5-5', 'gpt-6.3-astra', 'gpt-6-luna'].map(C.providerOf), ['anthropic', 'anthropic', 'openai', 'openai']);
+    eq([C.buildTranslateRequest(base).provider, C.buildTranslateRequest(gpt).provider], ['anthropic', 'openai']);
+  });
+  await test('OpenAI: pedido sem armazenamento e só com campos da Responses API', () => {
+    const { body, betas } = C.buildTranslateRequest(gpt);
+    eq(Object.keys(body).sort(), ['input', 'max_output_tokens', 'model', 'prompt_cache_options', 'reasoning', 'store', 'stream']);
+    eq([body.model, body.stream, body.store, body.reasoning, betas], ['gpt-6.2-sol', true, false, { effort: 'low' }, []]);
+  });
+  await test('OpenAI: leva as mesmas instruções e o mesmo texto, com cache só na parte fixa', () => {
+    const o = { files: [{ name: 'main.tex', text: 'RASCUNHO', on: true }], glossary: [{ pt: 'erro', en: 'error' }], before: 'ANTES' };
+    const a = C.buildTranslateRequest({ ...base, ...o }).body, b = C.buildTranslateRequest({ ...gpt, ...o }).body;
+    eq(b.input.map((m) => m.role), ['developer', 'user']);
+    eq(b.input[0].content.map((c) => c.text), a.system.map((c) => c.text));
+    eq(b.input[1].content.map((c) => c.text), [a.messages[0].content]);
+    eq(b.input[0].content.map((c) => c.prompt_cache_breakpoint || null), [null, { mode: 'explicit' }]);
+    eq(b.prompt_cache_options, { mode: 'explicit' });
+    ok(b.input[1].content.every((c) => !c.prompt_cache_breakpoint));
+  });
+  await test('OpenAI: revisão e glossário usam saída estruturada estrita', () => {
+    const r = C.buildReviewRequest({ ...gpt, passage: 'x' }).body.text.format;
+    eq([r.type, r.strict, typeof r.name, r.schema.required], ['json_schema', true, 'string', ['suggestions']]);
+    const g = C.buildGlossaryRequest({ model: 'gpt-6-luna', files: [], glossary: [] }).body;
+    eq([g.text.format.schema.required, g.input.map((m) => m.role)], [['terms'], ['user']]);
+  });
+  const od = (delta) => ({ type: 'response.output_text.delta', delta });
+  await test('OpenAI: junta o texto e só termina com response.completed', () => {
+    const r = run({ type: 'response.created', response: {} }, od('Hel'), od('lo.'), { type: 'response.output_text.done', text: 'Hello.' });
+    eq([r.text, r.done, r.error], ['Hello.', false, null]);
+    eq(C.reduceEvent(r, { type: 'response.completed', response: {} }).done, true);
+  });
+  await test('OpenAI: recusa, corte e falha no meio viram erro', () => {
+    ok(/recusou/.test(run(od('H'), { type: 'response.refusal.delta', delta: 'I' }, { type: 'response.completed' }).error));
+    const cut = (reason) => run(od('H'), { type: 'response.incomplete', response: { incomplete_details: { reason } } }).error;
+    ok(/longo/.test(cut('max_output_tokens'))); ok(/recusou/.test(cut('content_filter')));
+    ok(/sobrecarregado/.test(run({ type: 'response.failed', response: { error: { code: 'server_is_overloaded', message: 'x' } } }).error));
+    ok(/campo Y/.test(run({ type: 'error', code: 'invalid', message: 'campo Y' }).error));
+  });
+  await test('OpenAI: falta de crédito e limite de gasto não viram "espere um pouco"', () => {
+    const e = (code) => C.describeApiError(429, { error: { code, message: 'x' } });
+    ok(/crédito/.test(e('credit_balance_exhausted')) && /OpenAI/.test(e('credit_balance_exhausted')));
+    ok(/crédito/.test(e('insufficient_quota')));
+    ok(/limite de gasto/i.test(e('project_spend_limit_exceeded')));
+    ok(/Espere/.test(e('rate_limit_exceeded')));
+  });
+  await test('chave colada no campo da outra empresa é recusada', () => {
+    ok(C.keyProblem('openai', 'sk-ant-abc')); ok(C.keyProblem('anthropic', 'sk-proj-abc'));
+    eq([C.keyProblem('anthropic', 'sk-ant-abc'), C.keyProblem('openai', 'sk-proj-abc'), C.keyProblem('openai', 'sk-abc'), C.keyProblem('openai', '')], [null, null, null, null]);
+  });
+
   document.getElementById('out').textContent = results.map(r => `${r.ok ? 'ok  ' : 'FALHA'} ${r.name}${r.error ? ' — ' + r.error : ''}`).join('\n');
   await fetch('/results', { method: 'POST', body: JSON.stringify(results) });
 })();

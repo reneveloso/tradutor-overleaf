@@ -5,7 +5,7 @@ Extensão para Chrome e Edge. Você escreve em português numa janelinha sobre o
 ## Instalar
 
 1. Abra a [página da extensão na Chrome Web Store](https://chromewebstore.google.com/detail/aibpeadepgiiffifhcochpcfbcnpkmin) e clique em **Usar no Chrome**. No Edge, permita antes extensões de outras lojas, se ele pedir.
-2. Na página de opções que se abre, leia o que é enviado, marque a autorização e cole sua chave de API da Anthropic, criada no [Claude Console](https://platform.claude.com/settings/keys).
+2. Na página de opções que se abre, leia o que é enviado, cole sua chave de API da Anthropic ([Claude Console](https://platform.claude.com/settings/keys)) ou da OpenAI ([plataforma da OpenAI](https://platform.openai.com/api-keys)), marque a autorização dessa empresa e escolha um modelo dela.
 3. Recarregue as páginas do Overleaf que já estavam abertas.
 
 A loja analisa cada atualização, então a versão de lá pode estar um pouco atrás da descrita aqui.
@@ -18,6 +18,18 @@ A loja analisa cada atualização, então a versão de lá pode estar um pouco a
 4. Siga os passos 2 e 3 acima. Se também tiver a versão da loja, deixe só uma das duas ativada.
 
 Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto não tem servidor.
+
+### Anthropic ou OpenAI
+
+Você pode guardar as duas chaves. O modelo escolhido em **Opções** define qual empresa recebe os textos, e cada uma tem a própria autorização. A extensão nunca passa um texto de uma para a outra sozinha.
+
+| | Anthropic | OpenAI |
+|---|---|---|
+| Melhor qualidade | Claude Opus 5.6 (padrão) | GPT-6.3 Astra |
+| Intermediário | Claude Sonnet 5.6 | GPT-6.2 Sol |
+| Mais barato | Claude Haiku 5.5 | GPT-6 Luna |
+
+Ao salvar uma chave da OpenAI, o navegador pede permissão de acesso a `api.openai.com`. As assinaturas do ChatGPT não incluem o uso da API.
 
 ## Usar
 
@@ -88,11 +100,12 @@ Uma frase que você corrigiu à mão no Overleaf não é mais alterada pela jane
 
 Nada é enviado antes de você autorizar em Opções. Veja a [política de privacidade](PRIVACIDADE.md).
 
-- O texto traduzido, os trechos perto do cursor, os arquivos marcados e o glossário vão direto do navegador para a API da Anthropic. A extensão não usa outro servidor.
+- O texto traduzido, os trechos perto do cursor, os arquivos marcados e o glossário vão direto do navegador para a API da empresa do modelo escolhido, Anthropic ou OpenAI. A extensão não usa outro servidor.
 - O Claude Opus 5.6, modelo padrão, exige que a Anthropic retenha os dados por 30 dias. Considere isso para textos sigilosos.
+- À OpenAI, a extensão pede que as respostas não sejam armazenadas. Mesmo assim, por padrão, ela pode guardar registros por até 30 dias para monitorar abuso.
 - No ditado, o áudio vai para o serviço de voz do navegador: Google no Chrome, Microsoft no Edge.
-- A chave fica no armazenamento da extensão, sem criptografia, fora do alcance da página do Overleaf.
-- Cada pausa na digitação pode gerar um pedido pago. O contexto usa cache, então as frases seguintes, com menos de 5 minutos de intervalo, custam bem menos que a primeira.
+- As chaves ficam no armazenamento da extensão, sem criptografia, fora do alcance da página do Overleaf.
+- Cada pausa na digitação pode gerar um pedido pago. O contexto usa cache, então as frases seguintes, com poucos minutos de intervalo, custam bem menos que a primeira.
 
 ## Limites conhecidos
 
@@ -102,7 +115,7 @@ Nada é enviado antes de você autorizar em Opções. Veja a [política de priva
 
 ## Autor e licença
 
-Criado por Renê Rodrigues Veloso (rene.veloso@unimontes.br). Licença [MIT](LICENSE). Projeto independente, sem vínculo com o Overleaf nem com a Anthropic. A versão instalada aparece em **Opções**, na seção **Sobre**.
+Criado por Renê Rodrigues Veloso (rene.veloso@unimontes.br). Licença [MIT](LICENSE). Projeto independente, sem vínculo com o Overleaf, a Anthropic ou a OpenAI. A versão instalada aparece em **Opções**, na seção **Sobre**.
 
 ## Problemas e sugestões
 

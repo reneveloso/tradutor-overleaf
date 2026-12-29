@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Tradutor PT → EN para Overleaf** · Atualizada em 27 de dezembro de 2026
+**Tradutor PT → EN para Overleaf** · Atualizada em 29 de dezembro de 2026
 
 A extensão traduz, revisa e altera textos do Overleaf com inteligência artificial. O autor não tem servidor e **não recebe, não coleta e não vende nenhum dado seu**. Não há anúncios, estatísticas de uso nem rastreamento.
 
@@ -8,25 +8,32 @@ A extensão traduz, revisa e altera textos do Overleaf com inteligência artific
 
 Nada é enviado antes de você autorizar na página de Opções e informar a sua própria chave de API.
 
+A **empresa escolhida** é a do modelo que você seleciona em Opções: Anthropic ou OpenAI. Cada uma tem a própria chave e a própria autorização, e só a do modelo selecionado recebe os dados. A extensão não passa de uma para a outra sozinha.
+
 | Dado | Destino | Quando |
 |---|---|---|
-| Texto que você escreve, seleciona ou dita (depois de transcrito) para traduzir, revisar ou alterar, e os comandos | API da Anthropic | Quando você usa cada função. A tradução começa sozinha depois de uma pausa na digitação ou na fala. Os comandos `%[pt-en]`, `%[en-pt]` e `%[latex]`, escritos num comentário do documento, são enviados quando você aperta Enter no fim da linha |
-| Trechos do documento perto do cursor | API da Anthropic | Junto com cada pedido de tradução, revisão ou comando, para dar contexto |
-| Preâmbulo do LaTeX e nomes de figuras do projeto | API da Anthropic | Nos comandos e alterações que precisam deles |
-| Arquivos de contexto marcados e glossário | API da Anthropic | Junto com os pedidos, se você os adicionou |
-| Chave de API | API da Anthropic | Em cada pedido, para identificar a sua conta |
+| Texto que você escreve, seleciona ou dita (depois de transcrito) para traduzir, revisar ou alterar, e os comandos | API da empresa escolhida | Quando você usa cada função. A tradução começa sozinha depois de uma pausa na digitação ou na fala. Os comandos `%[pt-en]`, `%[en-pt]` e `%[latex]`, escritos num comentário do documento, são enviados quando você aperta Enter no fim da linha |
+| Trechos do documento perto do cursor | API da empresa escolhida | Junto com cada pedido de tradução, revisão ou comando, para dar contexto |
+| Preâmbulo do LaTeX e nomes de figuras do projeto | API da empresa escolhida | Nos comandos e alterações que precisam deles |
+| Arquivos de contexto marcados e glossário | API da empresa escolhida | Junto com os pedidos, se você os adicionou |
+| Chave de API | Só a empresa que a emitiu | Em cada pedido a ela, para identificar a sua conta |
 | Áudio do microfone | Serviço de voz do navegador: Google no Chrome, Microsoft no Edge | Só durante o ditado, que você inicia. A extensão recebe apenas o texto e não grava o áudio |
 
-As conexões com a API da Anthropic usam HTTPS. Para listar figuras e carregar arquivos de contexto, a extensão também lê seus projetos no próprio Overleaf, com a sessão que você já tem aberta.
+As conexões com as duas APIs usam HTTPS. O acesso à da OpenAI é uma permissão opcional, que o navegador só pede quando você salva uma chave dela com a autorização marcada. Para listar figuras e carregar arquivos de contexto, a extensão também lê seus projetos no próprio Overleaf, com a sessão que você já tem aberta.
 
-O tratamento dos dados pela Anthropic segue os [termos e políticas dela](https://www.anthropic.com/legal), aplicáveis à sua conta de API. O modelo padrão, Claude Opus 5.6, exige que a Anthropic retenha os dados por 30 dias. O áudio do ditado segue as políticas do fornecedor do seu navegador.
+O tratamento dos dados segue os termos da empresa escolhida, aplicáveis à sua conta de API:
+
+- **Anthropic:** [termos e políticas](https://www.anthropic.com/legal). O modelo padrão, Claude Opus 5.6, exige que ela retenha os dados por 30 dias.
+- **OpenAI:** [termos e políticas](https://openai.com/policies) e [controles de dados da API](https://developers.openai.com/api/docs/guides/your-data). A extensão pede que as respostas não sejam armazenadas. Por padrão, a OpenAI ainda pode guardar registros com o conteúdo por até 30 dias para monitorar abuso, ou por mais tempo se a lei exigir ou para proteger os serviços dela ou terceiros.
+
+O áudio do ditado segue as políticas do fornecedor do seu navegador.
 
 ## O que fica no seu computador
 
 No armazenamento da extensão, neste navegador:
 
-- a chave de API, **sem criptografia**, fora do alcance das páginas da web;
-- a autorização de envio e as suas preferências;
+- as chaves de API, **sem criptografia**, fora do alcance das páginas da web;
+- as autorizações de envio e as suas preferências;
 - por projeto, o glossário e uma cópia dos arquivos de contexto que você carregou.
 
 ## Como apagar
@@ -34,7 +41,7 @@ No armazenamento da extensão, neste navegador:
 - **Chave e autorização:** apague a chave ou desmarque a autorização em Opções e salve.
 - **Glossário:** remova os termos na janela da extensão.
 - **Tudo:** remova a extensão do navegador.
-- **Dados já enviados:** consulte a Anthropic ou o fornecedor do navegador. Você também pode revogar a chave no [Claude Console](https://platform.claude.com/settings/keys).
+- **Dados já enviados:** consulte a Anthropic, a OpenAI ou o fornecedor do navegador. Você também pode revogar a chave no [Claude Console](https://platform.claude.com/settings/keys) ou na [plataforma da OpenAI](https://platform.openai.com/api-keys).
 
 ## Uso limitado
 
@@ -46,4 +53,4 @@ O uso das informações recebidas pela extensão segue a [Política de Dados do 
 
 Mudanças nesta política aparecem no histórico deste arquivo. Se a extensão passar a tratar dados de outra forma, isso será informado nela antes.
 
-Contato: Renê Rodrigues Veloso, rene.veloso@unimontes.br. Projeto independente, sem vínculo com o Overleaf nem com a Anthropic.
+Contato: Renê Rodrigues Veloso, rene.veloso@unimontes.br. Projeto independente, sem vínculo com o Overleaf, a Anthropic ou a OpenAI.

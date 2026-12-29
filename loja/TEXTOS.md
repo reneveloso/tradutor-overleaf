@@ -38,16 +38,16 @@ VOCÊ NO CONTROLE
 Na janela, por padrão, nada entra no documento antes da sua conferência. Os comandos escritos no próprio texto inserem o resultado logo abaixo. Se preferir, o modo direto insere cada frase assim que você a termina.
 
 O QUE É PRECISO
-• Uma chave de API da Anthropic, sua. O uso da API é pago e cobrado na sua conta
+• Uma chave de API sua, da Anthropic ou da OpenAI. O uso da API é pago e cobrado na sua conta
 • Um projeto aberto no Overleaf, no editor de código (Code Editor)
 
 PRIVACIDADE
-Os textos vão direto do seu navegador para a API da Anthropic, depois que você autoriza. No ditado, o áudio vai para o serviço de voz do navegador. O autor da extensão não recebe nenhum dado.
+Os textos vão direto do seu navegador para a API da empresa do modelo que você escolher, Anthropic ou OpenAI, depois que você autoriza. No ditado, o áudio vai para o serviço de voz do navegador. O autor da extensão não recebe nenhum dado.
 
 Projeto livre, com código aberto sob a licença MIT:
 https://github.com/reneveloso/tradutor-overleaf
 
-Projeto independente, sem vínculo com o Overleaf nem com a Anthropic.
+Projeto independente, sem vínculo com o Overleaf, a Anthropic ou a OpenAI.
 ```
 
 **Imagens (pasta `loja/imagens`):** ícone `extension/icons/128.png`; capturas `1` a `5`, nessa ordem; bloco promocional pequeno `bloco-440x280.png`.
@@ -68,20 +68,21 @@ Ajudar a escrever artigos em LaTeX no Overleaf com IA: traduzir entre português
 **Justificativa de `storage`:**
 
 ```
-Guarda neste navegador a chave de API do usuário, a autorização de envio, as preferências e, por projeto, o glossário e os arquivos de contexto escolhidos.
+Guarda neste navegador as chaves de API do usuário, as autorizações de envio, as preferências e, por projeto, o glossário e os arquivos de contexto escolhidos.
 ```
 
 **Justificativa do acesso a sites (host permission):**
 
 ```
 https://api.anthropic.com: envia à API da Anthropic, com a chave do próprio usuário, os textos que ele pede para traduzir, revisar ou alterar.
+https://api.openai.com (opcional, pedida só a quem salva uma chave da OpenAI): envia à API da OpenAI os mesmos textos, com a chave do próprio usuário, se ele escolher um modelo dela.
 https://*.overleaf.com/project/*: mostra a janela da extensão na página do projeto, lê a seleção e os trechos perto do cursor, lista figuras, carrega os arquivos de contexto que o usuário pede e insere o texto no editor.
 ```
 
 **Remote code:** No, I am not using remote code.
 
 **Data usage, marcar:**
-- **Authentication information:** a chave de API do usuário.
+- **Authentication information:** as chaves de API do usuário.
 - **Website content:** os textos do documento.
 - Se houver uma opção para **áudio ou voz**, marque também, por causa do ditado.
 
@@ -94,7 +95,7 @@ Marque as três declarações de conformidade (não vender, não usar para outro
 A revisão precisa de uma conta no Overleaf e de uma chave de API. Se for fornecer uma chave, crie uma só para isso, com limite de gasto baixo, digite-a diretamente no painel e revogue-a depois da aprovação. Nunca a coloque neste arquivo.
 
 ```
-1. Install the extension. The options page opens: tick the consent box, paste an Anthropic API key and click "Salvar".
+1. Install the extension. The options page opens: paste an Anthropic API key, tick the Anthropic consent box and click "Salvar". (Alternatively, use an OpenAI key: tick its consent box, choose a GPT model, click "Salvar" and accept the permission prompt.)
 2. Open any project on overleaf.com, in the Code Editor.
 3. Click the "PT → EN" button in the corner of the page.
 4. Type a sentence in Portuguese, e.g. "O método proposto reduz o erro." Wait for the English preview and press Enter to insert it at the cursor.

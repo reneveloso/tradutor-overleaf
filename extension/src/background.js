@@ -1,4 +1,4 @@
-// Única parte da extensão que conhece a chave de API e que fala com a Anthropic.
+// Única parte da extensão que conhece a chave de API e que fala com a Anthropic ou a OpenAI.
 importScripts('core.js');
 const { PTEN } = globalThis;
 
@@ -9,13 +9,20 @@ const DEFAULTS = { model: 'claude-opus-5-6', effort: 'low', opacity: PTEN.OPACIT
 const PROJECT = { source: null, updated: null, files: [], glossary: [] };
 
 const getPrefs = async () => ({ ...DEFAULTS, ...(await chrome.storage.local.get('prefs')).prefs });
-const getKey = async () => (await chrome.storage.local.get('apiKey')).apiKey || '';
-const hasConsent = async () => (await chrome.storage.local.get('consent')).consent === true;
+// Chave e autorização são separadas por empresa: autorizar uma não autoriza a outra.
+const STORED = { anthropic: { key: 'apiKey', consent: 'consent' }, openai: { key: 'openaiKey', consent: 'openaiConsent' } };
+const getAccess = async (provider) => {
+  const names = STORED[provider], saved = await chrome.storage.local.get([names.key, names.consent]);
+  // O acesso à OpenAI é opcional no manifesto: sem ele, nem os erros da API dá para ler.
+  const allowed = provider !== 'openai' || await chrome.permissions.contains({ origins: ['https://api.openai.com/*'] });
+  return { key: saved[names.key] || '', consent: allowed && saved[names.consent] === true };
+};
 const getProject = async (id) => ({ ...PROJECT, ...(await chrome.storage.local.get(`project:${id}`))[`project:${id}`] });
 
 const handlers = {
   async state({ projectId }) {
-    return { hasKey: !!(await getKey()) && (await hasConsent()), prefs: await getPrefs(), project: await getProject(projectId) };
+    const prefs = await getPrefs(), { key, consent } = await getAccess(PTEN.providerOf(prefs.model));
+    return { hasKey: !!key && consent, prefs, project: await getProject(projectId) };
   },
   async savePrefs({ prefs }) {
     await chrome.storage.local.set({ prefs: { ...(await getPrefs()), ...prefs } });
@@ -31,19 +38,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
   return true;
 });
 
-async function callClaude({ body, betas }, signal, onText) {
-  if (!(await hasConsent())) throw new Error('Abra Opções para autorizar o envio dos textos à IA.');
-  // fetch direto porque a extensão não tem etapa de build para embutir o SDK oficial.
-  const headers = {
-    'content-type': 'application/json',
-    'x-api-key': await getKey(),
-    'anthropic-version': '2026-10-21',
-    'anthropic-dangerous-direct-browser-access': 'true',
-  };
-  if (betas.length) headers['anthropic-beta'] = betas.join(',');
+// fetch direto porque a extensão não tem etapa de build para embutir os SDKs oficiais.
+const ENDPOINTS = {
+  anthropic: {
+    url: 'https://api.anthropic.com/v1/messages',
+    headers: (key, betas) => ({
+      'x-api-key': key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-dangerous-direct-browser-access': 'true',
+      ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}),
+    }),
+  },
+  openai: { url: 'https://api.openai.com/v1/responses', headers: (key) => ({ authorization: `Bearer ${key}` }) },
+};
+
+async function callAI({ provider, body, betas }, signal, onText) {
+  const { key, consent } = await getAccess(provider);
+  if (!key || !consent) throw new Error(`Abra Opções para informar a chave da ${PTEN.COMPANY[provider]} e autorizar o envio dos textos a ela.`);
+  const { url, headers } = ENDPOINTS[provider];
   let res;
   try {
-    res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal });
+    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers(key, betas) }, body: JSON.stringify(body), signal });
   } catch (e) {
     if (signal.aborted) throw e;
     throw new Error('Não consegui falar com a API. Confira sua conexão.');
@@ -75,21 +90,21 @@ chrome.runtime.onConnect.addListener((port) => {
       const { files, glossary } = await getProject(msg.projectId);
       if (port.name === 'translate') {
         const req = PTEN.buildTranslateRequest({ model, effort, files, glossary, before: msg.before, after: msg.after, source: msg.source, dictated: msg.dictated, to: msg.to });
-        send({ done: true, text: await callClaude(req, abort.signal, (text) => send({ text })) });
+        send({ done: true, text: await callAI(req, abort.signal, (text) => send({ text })) });
       } else if (port.name === 'command') {
         const { before, after, preamble, command, figure, dictated } = msg;
         const req = PTEN.buildCommandRequest({ model, effort, files, glossary, before, after, preamble, command, figure, dictated });
-        send({ done: true, text: PTEN.stripFences(await callClaude(req, abort.signal, (text) => send({ text }))) });
+        send({ done: true, text: PTEN.stripFences(await callAI(req, abort.signal, (text) => send({ text }))) });
       } else if (port.name === 'edit') {
         const { before, after, preamble, command, passage, figures, dictated } = msg;
         const req = PTEN.buildEditRequest({ model, effort, files, glossary, before, after, preamble, command, passage, figures, dictated });
-        send({ done: true, text: PTEN.stripFences(await callClaude(req, abort.signal, (text) => send({ text }))) });
+        send({ done: true, text: PTEN.stripFences(await callAI(req, abort.signal, (text) => send({ text }))) });
       } else if (port.name === 'review') {
         const { before, after, passage } = msg;
         const req = PTEN.buildReviewRequest({ model, effort: 'medium', files, glossary, before, after, passage });
-        send({ done: true, ...PTEN.placeSuggestions(passage, JSON.parse(await callClaude(req, abort.signal, () => {})).suggestions) });
+        send({ done: true, ...PTEN.placeSuggestions(passage, JSON.parse(await callAI(req, abort.signal, () => {})).suggestions) });
       } else if (port.name === 'glossary') {
-        const text = await callClaude(PTEN.buildGlossaryRequest({ model, files, glossary }), abort.signal, () => {});
+        const text = await callAI(PTEN.buildGlossaryRequest({ model, files, glossary }), abort.signal, () => {});
         send({ done: true, terms: PTEN.mergeGlossary([], JSON.parse(text).terms) });
       }
     } catch (e) {

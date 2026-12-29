@@ -1,5 +1,5 @@
 """Teste de ponta a ponta: python tests/e2e.py [pasta_para_capturas]
-Carrega a extensão num Chrome descartável. overleaf.com e api.anthropic.com apontam para um servidor local falso.
+Carrega a extensão num Chrome descartável. overleaf.com, api.anthropic.com e api.openai.com apontam para um servidor local falso.
 Precisa de internet só para baixar o CodeMirror da página falsa."""
 import base64, http.server, json, msvcrt, os, shutil, ssl, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -35,6 +35,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         api_requests.append({"headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
+        if self.headers["Host"] == "api.openai.com": return self.openai(body)
         if self.headers.get("x-api-key") != "sk-teste":
             return self.reply(401, json.dumps({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}).encode(), "application/json")
         user = body["messages"][0]["content"]
@@ -68,6 +69,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except OSError:
             pass  # o painel cancelou o pedido
 
+    def openai(self, body):
+        """Como a API real: a resposta 401 vem sem cabeçalhos de CORS."""
+        if self.path != "/v1/responses" or self.headers.get("authorization") != "Bearer sk-openai":
+            return self.reply(401, json.dumps({"error": {"type": "invalid_request_error", "code": "invalid_api_key", "message": "x"}}).encode(), "text/plain")
+        user = body["input"][-1]["content"][0]["text"]
+        if "<passage>" in user:
+            text = json.dumps({"suggestions": [{"original": "This are", "replacement": "This is", "reason": "Motivo de teste.", "kind": "error"}]})
+        else:
+            text = f"GPT[{user.split('<source>' + chr(10))[1].split(chr(10) + '</source>')[0]}]"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.event({"type": "response.created", "response": {}})
+        for i in range(0, len(text), 7):
+            self.event({"type": "response.output_text.delta", "delta": text[i:i + 7]})
+        self.event({"type": "response.completed", "response": {}})
+
     def event(self, o):
         self.wfile.write(f"event: {o['type']}\ndata: {json.dumps(o)}\n\n".encode())
         self.wfile.flush()
@@ -80,7 +98,7 @@ class Chrome:
         child = [msvcrt.get_osfhandle(r1), msvcrt.get_osfhandle(w2)]
         for h in child: os.set_handle_inheritable(h, True)
         si = subprocess.STARTUPINFO(lpAttributeList={"handle_list": child})
-        rules = ",".join(f"MAP {h}:443 127.0.0.1:{port}" for h in ("www.overleaf.com", "api.anthropic.com"))
+        rules = ",".join(f"MAP {h}:443 127.0.0.1:{port}" for h in ("www.overleaf.com", "api.anthropic.com", "api.openai.com"))
         self.proc = subprocess.Popen([find_browser(), "--headless=new", "--no-first-run", f"--user-data-dir={profile}",
             "--remote-debugging-pipe", f"--remote-debugging-io-pipes={child[0]},{child[1]}", "--enable-unsafe-extension-debugging",
             "--ignore-certificate-errors", f"--host-resolver-rules={rules}", "--window-size=1200,760", "about:blank"],
@@ -603,6 +621,55 @@ def scenario(c, ext):
     p.js(el("launcher") + ".click()")
     p.until(el("terms") + ".textContent.includes('mean squared error')", "glossário lembrado")
     check("contexto, glossário e modo direto são lembrados", p.js(el("direct") + ".checked") is True and p.js(el("keep") + ".checked") is False and p.js(el("files") + ".querySelectorAll('input').length") == 2)
+    # ---------- OpenAI ----------
+    def save(**fields):
+        """Preenche as opções, salva e devolve o aviso."""
+        for k, v in fields.items():
+            opt.js(f"{{ const e = document.getElementById('{k}'); " + (f"e.checked = {json.dumps(v)}" if isinstance(v, bool) else f"e.value = {json.dumps(v)}") + " }")
+        # Como um clique de verdade: o Chrome só aceita o pedido de permissão nesse caso.
+        c.call("Runtime.evaluate", opt.s, userGesture=True,
+               expression="document.getElementById('saved').textContent = ''; document.getElementById('form').requestSubmit()")
+        opt.until("document.getElementById('saved').textContent !== ''", "opções respondem")
+        p.js("window.dispatchEvent(new Event('focus'))"); time.sleep(.3)
+        return opt.js("document.getElementById('saved').textContent")
+
+    if p.js(el("direct") + ".checked"): p.js(el("direct") + ".click()")
+    sent = len(api_requests)
+    msg = save(model="gpt-6.2-sol")
+    check("modelo da OpenAI sem chave: as opções avisam", "falta a chave da OpenAI" in msg, msg)
+    msg = save(openaiKey="sk-ant-trocada", openaiConsent=True)
+    check("chave da Anthropic no campo da OpenAI não é salva", "Troque de campo" in msg
+          and opt.js("chrome.storage.local.get('openaiKey').then((s) => !s.openaiKey)"), msg)
+    msg = save(openaiKey="sk-openai", openaiConsent=False)
+    check("a autorização da Anthropic não vale para a OpenAI", "autorizar" in msg and "OpenAI" in msg, msg)
+    p.js(el("input") + ".focus()"); p.type("Sem permissão."); time.sleep(1.2)
+    check("sem autorizar a OpenAI, nada vai para nenhuma das duas", len(api_requests) == sent, api_requests[sent:])
+    p.js(el("clear") + ".click()")
+    opt.js("window.realRequest = chrome.permissions.request; chrome.permissions.request = async () => false; 1")
+    msg = save(openaiConsent=True)
+    check("se o Chrome não recebe a permissão, as opções explicam", "permissão" in msg, msg)
+    opt.js("chrome.permissions.request = window.realRequest; 1")
+    msg = save(openaiKey="sk-errada")
+    check("com a permissão aceita, as opções salvam", msg == "Salvo.", msg)
+    p.js(el("input") + ".focus()"); p.type("Olá mundo.")
+    p.until(el("status") + ".textContent.includes('Chave de API inválida')", "chave inválida da OpenAI")
+    check("chave inválida da OpenAI é explicada", True)
+    p.js(el("clear") + ".click()")
+    save(openaiKey="sk-openai")
+    opt.shot("opcoes-openai")
+    p.js(el("input") + ".focus()"); p.type("Olá mundo.")
+    p.until(el("output") + ".value === 'GPT[Olá mundo.]' && !" + el("insert") + ".disabled", "tradução pela OpenAI")
+    h, b = api_requests[-1]["headers"], api_requests[-1]["body"]
+    check("a tradução vem da OpenAI, sem armazenar", h["host"] == "api.openai.com" and b["model"] == "gpt-6.2-sol" and b["store"] is False, b)
+    check("a chave da Anthropic não vai para a OpenAI", "sk-teste" not in json.dumps(api_requests[-1]) and "x-api-key" not in h, h)
+    p.enter(); p.until(DOC + ".includes('GPT[Olá mundo.]')", "tradução da OpenAI inserida")
+    p.js("view.dispatch({changes:{from:0, to:view.state.doc.length, insert:'This are fine.'}}); view.focus(); view.dispatch({selection:{anchor:0, head:view.state.doc.length}})")
+    p.until("!" + el("reviewSelection") + ".hidden", "botão de revisar"); p.js(el("reviewSelection") + ".click()")
+    p.until(el("suggestionsList") + ".querySelectorAll('.card').length === 1", "sugestão da OpenAI")
+    check("a revisão também funciona pela OpenAI", api_requests[-1]["body"]["text"]["format"]["strict"] is True)
+    save(model="claude-opus-5-6"); p.js(el("reviewBack") + ".click()")
+    p.js(el("input") + ".focus()"); p.type("De volta."); p.until(el("output") + ".value === 'EN[De volta.]'", "volta à Anthropic")
+    check("trocar o modelo volta para a Anthropic", api_requests[-1]["headers"]["host"] == "api.anthropic.com" and "sk-openai" not in json.dumps(api_requests[-1]))
     check("nenhum erro de JavaScript", not c.errors, c.errors)
 
 
@@ -619,7 +686,12 @@ def run(handler, work):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         c = Chrome(f"{tmp}/perfil", srv.server_port)
         try:
-            work(c, c.call("Extensions.loadUnpacked", path=str(ROOT / "extension"))["id"])
+            # O pedido de permissão não aparece sem janela: na cópia de teste, o acesso opcional já vem concedido.
+            ext = Path(tmp) / "extension"; shutil.copytree(ROOT / "extension", ext)
+            m = json.loads((ext / "manifest.json").read_text("utf-8"))
+            m["host_permissions"] += m.pop("optional_host_permissions")
+            (ext / "manifest.json").write_text(json.dumps(m), "utf-8")
+            work(c, c.call("Extensions.loadUnpacked", path=str(ext))["id"])
         except Exception as e:
             print(f"\nFALHA: {e}\nerros da página: {c.errors}"); sys.exitcode = 1
             raise SystemExit(1)
