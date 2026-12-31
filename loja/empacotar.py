@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXT = ROOT / "extension"
 manifest = json.loads((EXT / "manifest.json").read_text("utf-8"))
-out = ROOT / "dist" / f"tradutor-overleaf-{manifest['version']}.zip"
+out = ROOT / "dist" / f"traduleaf-{manifest['version']}.zip"
 out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for f in sorted(EXT.rglob("*")):

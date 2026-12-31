@@ -23,7 +23,7 @@ Textos para copiar no [painel do desenvolvedor](https://chrome.google.com/websto
 ```
 Escreva em português e insira em inglês no seu artigo, sem sair do editor.
 
-O Tradutor PT → EN abre uma pequena janela sobre o Overleaf. Você escreve em português, confere a tradução e aperta Enter: o texto entra no ponto do cursor. Acabou o vai e vem entre bloco de notas, tradutor e editor.
+O Traduleaf abre uma pequena janela sobre o Overleaf. Você escreve em português, confere a tradução e aperta Enter: o texto entra no ponto do cursor. Acabou o vai e vem entre bloco de notas, tradutor e editor.
 
 O QUE ELE FAZ
 • Traduz o que você escreve, ou um trecho já selecionado, guardando o original como comentário se você quiser

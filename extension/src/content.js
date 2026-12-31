@@ -788,7 +788,7 @@
   $('useSelection').addEventListener('click', useSelection);
   for (const id of ['dictate', 'dictateCommand']) $(id).addEventListener('click', () => startVoice(id));
   renderVoice();
-  $('title').title = `Tradutor PT → EN, versão ${chrome.runtime.getManifest().version}`;
+  $('title').title = `Traduleaf, versão ${chrome.runtime.getManifest().version}`;
   let selectionTimer = 0;
   document.addEventListener('pten:selection', (evt) => {
     const selected = Number(evt.detail) > 0;

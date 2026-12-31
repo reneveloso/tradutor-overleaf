@@ -66,9 +66,9 @@
   .card .row { margin: 0; }
   .line { background: #ffffff17; }
 </style>
-<button id="launcher" title="Abrir o tradutor (Alt+T)">PT → EN</button>
+<button id="launcher" title="Abrir o Traduleaf (Alt+T)">PT → EN</button>
 <button id="notice" role="status" title="Fechar o aviso" hidden></button>
-<section id="panel" role="dialog" aria-label="Tradutor PT para EN" hidden>
+<section id="panel" role="dialog" aria-label="Traduleaf" hidden>
   <header id="drag">
     <b id="title">PT → EN</b>
     <label class="switch" title="Sem conferência: o que você escreve, muda ou apaga aqui vale no Overleaf"><input type="checkbox" id="direct">Direto</label>

@@ -1,4 +1,4 @@
-# Tradutor PT → EN para Overleaf
+# Traduleaf: Tradutor e Revisor LaTeX para Overleaf
 
 Extensão para Chrome e Edge. Você escreve em português numa janelinha sobre o Overleaf, confere a tradução e ela entra no ponto do cursor.
 

@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Tradutor PT → EN para Overleaf** · Atualizada em 29 de dezembro de 2026
+**Traduleaf: Tradutor e Revisor LaTeX para Overleaf** · Atualizada em 29 de dezembro de 2026
 
 A extensão traduz, revisa e altera textos do Overleaf com inteligência artificial. O autor não tem servidor e **não recebe, não coleta e não vende nenhum dado seu**. Não há anúncios, estatísticas de uso nem rastreamento.
 
