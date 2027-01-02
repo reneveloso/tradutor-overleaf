@@ -19,6 +19,25 @@ function renderAbout({ author, authorUrl, email, repo } = ABOUT) {
 }
 renderAbout();
 
+async function renderSpend() {
+  const { spend } = await chrome.storage.local.get('spend');
+  const day = PTEN.dayOf(new Date()), month = PTEN.sumSpend(spend, day.slice(0, 7));
+  const total = ({ usd, count }) => `${PTEN.usd(usd)} em ${count} ${count === 1 ? 'pedido' : 'pedidos'}`;
+  const rows = [
+    ['Hoje', total(PTEN.sumSpend(spend, day))],
+    ['Este mês', total(month)],
+    ...Object.entries(month.models).sort(([, a], [, b]) => b - a).map(([id, usd]) => [`• ${PTEN.MODELS[id]?.name || id}`, PTEN.usd(usd)]),
+    ['Mês passado', total(PTEN.sumSpend(spend, PTEN.monthBefore(day)))],
+  ];
+  $('spendRows').replaceChildren(...rows.map(([name, value]) => {
+    const div = document.createElement('div');
+    div.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
+    return div;
+  }));
+}
+renderSpend();
+chrome.storage.onChanged.addListener((changes) => { if (changes.spend) renderSpend(); });
+
 const showOpacity = () => { $('opacityValue').textContent = $('opacity').value; };
 
 (async () => {

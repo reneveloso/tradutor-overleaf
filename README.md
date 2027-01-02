@@ -35,14 +35,22 @@ Ao salvar uma chave da OpenAI, o navegador pede permissão de acesso a `api.open
 
 | Ação | Como |
 |---|---|
-| Abrir ou fechar | Botão **PT → EN** no canto da página, ícone da extensão ou `Alt+T` |
+| Abrir a janela | Botão **PT → EN** no canto da página, ícone da extensão ou `Alt+T` |
+| Ir do Overleaf para a janela já aberta | `Alt+T` |
+| Fechar e voltar ao editor | `Esc`, ou `Alt+T` de dentro da janela |
 | Traduzir | Escreva e pare por um instante, ou aperte `Enter` |
 | Inserir no cursor | `Enter` de novo, depois de conferir |
-| Corrigir o inglês antes | `Tab` e edite; `Enter` insere |
+| Corrigir a tradução antes | `Tab` e edite; `Enter` insere |
+| Traduzir do inglês para o português | Clique em **PT → EN ⇄** no alto da janela. Num trecho selecionado, o sentido é reconhecido pelo texto, e um clique corrige se ele errar |
+| Ver outra tradução ou outro LaTeX | **↻ Outra versão**; **↶ Anterior** volta à que estava antes |
 | Quebrar linha | `Shift+Enter` |
+| Recuperar um texto ou comando anterior | `↑` com o campo vazio; `↑` e `↓` percorrem os últimos 20 |
 | Traduzir um trecho que já está no Overleaf | Selecione o trecho e clique em **Traduzir** (ou `Alt+T`); confira e aperte `Enter`. O original vira comentário (`%`) e a tradução entra abaixo; desmarque **Manter o original como comentário** para só trocar. O cursor volta ao editor |
 | Revisar um trecho, em português ou inglês | Selecione e clique em **Revisar** (ou `Alt+R`); aceite ou ignore cada sugestão |
+| Revisar o parágrafo em que você está | `Alt+R` sem nada selecionado, ou **Revisar parágrafo** |
 | Alterar um trecho com LaTeX | Selecione, clique em **Alterar**, complete o `/latex` com o pedido (por exemplo, `adicione uma coluna de desvio padrão`) e aperte `Enter` |
+| Encurtar um trecho ou deixá-lo mais formal | Selecione e clique em **Encurtar** ou **Mais formal**; confira e aperte `Enter` |
+| Citar uma referência do projeto | `/cite Silva 2020` ou `/latex cite o artigo do Silva sobre redes` |
 | Inserir sem conferir | Ligue **Direto**: cada frase completa entra sozinha e continua na janela |
 | Apagar ou mudar uma frase no modo direto | Apague ou altere em português: o Overleaf acompanha |
 | Esvaziar a janela sem mexer no Overleaf | **Limpar** |
@@ -62,7 +70,11 @@ Ao salvar uma chave da OpenAI, o navegador pede permissão de acesso a `api.open
 
 Com um trecho selecionado no Overleaf, o comando **altera o trecho** em vez de inserir algo novo. A conferência mostra em vermelho o que sai e em verde o que entra. Para inserir algo novo, desfaça a seleção antes.
 
-Comandos só rodam com `Enter` e sempre passam pela conferência, mesmo no modo direto. Se o LaTeX precisar de um pacote que não aparece no preâmbulo, a IA é instruída a avisar num comentário na primeira linha.
+Comandos só rodam com `Enter` e sempre passam pela conferência, mesmo no modo direto. Se o LaTeX precisar de um pacote que não aparece no preâmbulo, a IA é instruída a avisar num comentário na primeira linha. Num capítulo em arquivo separado, o preâmbulo usado é o do arquivo principal do projeto.
+
+### Citações
+
+Peça com palavras como "cite" ou "citação", e diga o autor, o ano ou o assunto: `/cite Silva 2020`, `/latex parágrafo sobre redes profundas, citando Souza`. A extensão lê os arquivos `.bib` do projeto e envia à IA autores, títulos, anos e chaves; na primeira vez, avisa e espera o seu `Enter`. Antes de inserir, a janela mostra qual referência foi escolhida, e avisa se aparecer uma chave que não está no `.bib`. Com mais de 150 referências, vão as que mais combinam com o pedido.
 
 ### Comandos dentro do texto
 
@@ -80,17 +92,25 @@ This is a text to be translated.
 - Cada comando ocupa uma linha. Só o seu `Enter` o aciona: abrir o arquivo, colar ou receber a edição de um coautor não faz nada.
 - Depois de recarregar a página ou trocar de arquivo, a extensão não sabe mais qual resultado é de qual comentário. Nesse caso, ela avisa antes de inserir outro.
 
+### O que é retraduzido
+
+Ao conferir antes de inserir, só as frases novas ou alteradas vão para a IA; as outras ficam como estão, inclusive com as correções que você fez no inglês. Uma frase ainda sem ponto final é retraduzida inteira quando continua. Para refazer tudo, apague o inglês e aperte `Enter` no campo em português.
+
 ### Revisão
 
-Cada sugestão mostra o trecho, a proposta e o motivo, e diz se é correção ou melhoria. Clique no trecho para vê-lo no texto. Nada muda no Overleaf até você aceitar. O idioma é mantido, e a IA é instruída a não alterar o sentido, os dados nem as citações.
+Cada sugestão mostra o trecho, a proposta e o motivo, e diz se é correção ou melhoria. Clique no trecho para vê-lo no texto. Pelo teclado, `↑` e `↓` passam pelas sugestões, `Enter` aceita e `Delete` ignora; no fim, o cursor volta ao ponto em que você estava. Nada muda no Overleaf até você aceitar. O idioma é mantido, e a IA é instruída a não alterar o sentido, os dados nem as citações.
 
 ### Ditado
 
 Na primeira vez, o navegador pede acesso ao microfone para o Overleaf. Ao ditar texto, uma pausa de cerca de um segundo e meio já inicia a tradução, e a extensão continua ouvindo: se você voltar a falar, ela se atualiza. Ao ditar um comando, aperte `Enter` para encerrar. O reconhecimento não coloca pontuação: a IA faz isso ao traduzir. Você também pode dizer "vírgula", "ponto final" ou "novo parágrafo". O que é ditado sempre passa pela conferência, mesmo no modo direto.
 
-### Contexto e glossário
+### Contexto, instruções e glossário
 
-Em **Contexto**, use os arquivos deste projeto ou de outro projeto seu como referência, e mantenha o glossário. Os arquivos são uma cópia do momento em que você clicou: clique de novo para atualizar.
+Em **Contexto**, escreva as instruções do projeto, como "inglês britânico; use *we*; siga o estilo da IEEE". Elas valem para traduções, revisões, comandos e alterações. Os termos do glossário podem ser copiados de outro projeto seu; os que já existem no atual não mudam.
+
+Use também os arquivos deste projeto ou de outro projeto seu como referência, e mantenha o glossário. A extensão guarda uma cópia deles e a atualiza sozinha quando você volta de uma pausa (mais de 5 minutos sem pedidos à Anthropic, ou 30 à OpenAI). Enquanto você trabalha sem parar, a cópia fica como está, porque trocá-la encareceria o pedido seguinte; para atualizar na hora, clique de novo em **Usar este projeto**. Um arquivo novo entra sozinho se todos os outros estiverem marcados; se você deixou algum de fora, ele aparece desmarcado.
+
+Abaixo dos arquivos, a janela estima quanto eles custam no primeiro pedido e nos seguintes.
 
 ### Modo direto
 
@@ -100,12 +120,18 @@ Uma frase que você corrigiu à mão no Overleaf não é mais alterada pela jane
 
 Nada é enviado antes de você autorizar em Opções. Veja a [política de privacidade](PRIVACIDADE.md).
 
-- O texto traduzido, os trechos perto do cursor, os arquivos marcados e o glossário vão direto do navegador para a API da empresa do modelo escolhido, Anthropic ou OpenAI. A extensão não usa outro servidor.
+- O texto traduzido, os trechos perto do cursor, os arquivos marcados, o glossário e as instruções do projeto vão direto do navegador para a API da empresa do modelo escolhido, Anthropic ou OpenAI. A extensão não usa outro servidor.
 - O Claude Opus 5.6, modelo padrão, exige que a Anthropic retenha os dados por 30 dias. Considere isso para textos sigilosos.
 - À OpenAI, a extensão pede que as respostas não sejam armazenadas. Mesmo assim, por padrão, ela pode guardar registros por até 30 dias para monitorar abuso.
 - No ditado, o áudio vai para o serviço de voz do navegador: Google no Chrome, Microsoft no Edge.
 - As chaves ficam no armazenamento da extensão, sem criptografia, fora do alcance da página do Overleaf.
-- Cada pausa na digitação pode gerar um pedido pago. O contexto usa cache, então as frases seguintes, com poucos minutos de intervalo, custam bem menos que a primeira.
+- Cada pausa na digitação pode gerar um pedido pago, só com as frases que mudaram. O contexto usa cache, então as frases seguintes, com poucos minutos de intervalo, custam bem menos que a primeira.
+
+### Gasto estimado
+
+O rodapé da janela mostra o gasto estimado do dia; passe o mouse para ver o do mês. Em **Opções** aparecem também o mês passado e a divisão por modelo.
+
+A conta é feita no seu navegador, com o consumo que a API informa em cada resposta e os preços de tabela de janeiro de 2027. Ela pode diferir da cobrança: pedidos interrompidos entram só em parte (na OpenAI, não entram), e os preços podem mudar. O valor que vale é o da sua conta na Anthropic ou na OpenAI.
 
 ## Limites conhecidos
 
@@ -126,6 +152,9 @@ Use as [issues](https://github.com/reneveloso/tradutor-overleaf/issues). Não in
 ```
 python tests/run.py    # lógica
 python tests/e2e.py    # extensão num Chrome descartável, com Overleaf e API simulados
+python tests/e2e_fluidez.py    # atalhos, retradução parcial, histórico e revisão pelo teclado
+python tests/e2e_recursos.py   # dois sentidos, outra versão, citações, instruções e glossário
+python tests/e2e_custo.py      # gasto estimado e atualização do contexto
 ```
 
-Precisam de Python e Chrome ou Edge no Windows. O segundo usa também o `openssl` do Git e internet.
+Precisam de Python e Chrome ou Edge no Windows. Os quatro últimos usam também o `openssl` do Git e internet.

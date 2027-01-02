@@ -32,6 +32,15 @@
   let tail = ''; // modo direto: texto do campo ainda não inserido
   let nextLink = 0;
   let applying = false; // modo direto: alteração no documento em andamento
+  let pieces = []; // conferência: o que já foi traduzido no campo, para traduzir só o que mudar
+  const history = []; // últimos textos e comandos, só nesta página: { text, pieces, to }
+  let recalled = null; // posição em history do texto que está no campo, enquanto ele não muda
+  let to = 'en'; // idioma de destino do que está no campo
+  let typedTo = 'en'; // o escolhido para o que se digita; numa seleção, o texto decide
+  let redo = null; // como refazer o que está na tela: { name, message, options, show, seen, other }
+  let freshening = null; // atualização do contexto em andamento: { done, dropped }
+  let triedAt = 0; // última tentativa de atualizar o contexto
+  let citeAsked = ''; // citação à espera do aceite para enviar as referências
 
   // ---------- comunicação ----------
   const pending = new Map();
@@ -58,7 +67,11 @@
   function askAI(name, message, on) {
     if (!chrome.runtime?.id) { on({ error: STALE }); return null; }
     const port = chrome.runtime.connect({ name });
-    port.onMessage.addListener((m) => { if (m.done || m.error) port.disconnect(); on(m); });
+    if (name !== 'glossary') state.asked = Date.now();
+    port.onMessage.addListener((m) => {
+      if (m.done || m.error) { port.disconnect(); renderSpend(m.spend); }
+      on(m);
+    });
     port.onDisconnect.addListener(() => on({ error: 'A conexão com a extensão caiu. Tente de novo.' }));
     port.postMessage({ projectId, ...message });
     return port;
@@ -76,18 +89,39 @@
     else if (!state.hasKey) say('Abra Opções para informar a chave de API e autorizar o envio dos textos.', true);
     else if (replacing !== null) say(state.prefs.keepOriginal ? 'Enter comenta o original e insere a tradução.' : 'Enter troca o trecho pela tradução.');
     else if (state.prefs.direct) say('Modo direto: o que você escreve, muda ou apaga aqui vale no Overleaf.');
-    else say('Enter insere. Tab edita o inglês.');
+    else say(`Enter insere. Tab edita o ${to === 'en' ? 'inglês' : 'português'}.`);
   }
   function setReady(value) {
     ready = value;
     $('insert').disabled = !value;
     $('insert').textContent = replacing !== null || editing !== null ? 'Trocar' : 'Inserir';
+    renderSelection();
+  }
+  function setDirection(value) {
+    to = value;
+    const [from, target] = to === 'en' ? ['português', 'inglês'] : ['inglês', 'português'];
+    $('direction').textContent = to === 'en' ? 'PT → EN ⇄' : 'EN → PT ⇄';
+    input.lang = to === 'en' ? 'pt-BR' : 'en';
+    output.lang = to === 'en' ? 'en' : 'pt-BR';
+    input.placeholder = `Escreva em ${from}, ou peça LaTeX: /latex <pedido>`;
+    input.setAttribute('aria-label', `Texto em ${from}`);
+    output.setAttribute('aria-label', `Tradução em ${target}`);
   }
   function renderSelection() {
     $('useSelection').hidden = !hasSelection || replacing !== null;
     $('selLabel').hidden = $('reviewSelection').hidden = $('editSelection').hidden = !hasSelection;
+    $('another').hidden = !ready || !redo;
+    $('previous').hidden = !ready || !redo?.other;
+    $('reviewParagraph').hidden = hasSelection || replacing !== null || !$('another').hidden;
+    $('shorten').hidden = $('formal').hidden = !hasSelection || replacing !== null;
     $('keepRow').hidden = replacing === null;
     $('launcher').textContent = hasSelection ? 'Traduzir seleção' : 'PT → EN';
+  }
+  function renderSpend(spend) {
+    if (!spend) return;
+    $('spend').hidden = !spend.month;
+    $('spend').textContent = `Hoje: ${PTEN.usd(spend.today)}`;
+    $('spend').title = `Gasto estimado pelos preços de tabela. Este mês: ${PTEN.usd(spend.month)}. Detalhes em Opções.`;
   }
   function applyPrefs() {
     $('direct').checked = state.prefs.direct;
@@ -98,7 +132,10 @@
     try {
       state = await background('state');
       applyPrefs();
+      renderSpend(state.spend);
       renderContext();
+      const name = projectName(); // para reconhecer o projeto ao copiar o glossário dele
+      if (state.project.glossary.length && state.project.name !== name) background('saveProject', { patch: { name } }).catch(() => {});
       if (!job && !input.value.trim()) idleHint();
     } catch (e) { say(e.message, true); }
   }
@@ -110,11 +147,13 @@
     clearTimeout(timer);
     const old = job;
     job = null;
+    redo = null;
     command = '';
     editing = null;
     review = null;
     old?.port?.disconnect();
     output.readOnly = false;
+    output.classList.remove('stale');
     showChoices([]);
     $('diff').hidden = true;
   }
@@ -128,41 +167,164 @@
     replacing = null;
     segs = [];
     tail = '';
+    pieces = [];
+    recalled = null;
+    setDirection(typedTo);
     setReady(false);
-    renderSelection();
     idleHint();
   }
 
   // near: frase já inserida em volta da qual ler o contexto. onDone recebe a tradução completa.
-  function translate(source, onDone, { near, unit } = {}) {
+  // plan: partes do campo que já têm tradução e ficam como estão.
+  function translate(source, onDone, { near, unit, plan } = {}) {
     cancelJob();
     setReady(false);
     if (!source.trim()) { output.value = ''; idleHint(); return; }
-    ask('translate', { source: source.trim(), dictated: voiced }, 'Traduzindo…', onDone, { near, unit });
+    ask('translate', { source: source.trim(), dictated: voiced, to }, to === 'en' ? 'Traduzindo…' : 'Traduzindo para o português…', onDone, { near, unit, plan });
   }
 
-  async function ask(name, message, label, onDone, { near, unit } = {}) {
+  // carry: o que já foi mostrado, quando se pede outra versão.
+  async function ask(name, message, label, onDone, options = {}) {
+    const { near, unit, plan, carry } = options;
     if (!state.hasKey) { idleHint(); return; }
     const mine = (job = { unit, port: null });
-    output.value = '';
+    const head = plan ? PTEN.joinPieces(plan.head) : '', foot = plan ? PTEN.joinPieces(plan.foot) : '';
+    const shown = (text) => (plan ? PTEN.joinPieces([...plan.head, { en: text, gap: plan.gap }, ...plan.foot]) : text);
+    // Sem nada a aproveitar, a tradução anterior fica esmaecida até a nova começar a chegar.
+    const stale = !!plan && !head && !foot && !!output.value;
+    output.classList.toggle('stale', stale);
+    if (!stale) output.value = shown('');
     output.readOnly = true;
     say(label);
-    const around = await editor('read', { nearby: PTEN.NEARBY, near, preamble: name === 'command' });
+    await fresh();
     if (job !== mine) return;
-    mine.port = askAI(name, { ...message, before: around.before || '', after: around.after || '', preamble: around.preamble || '' }, (m) => {
+    const around = await editor('read', { nearby: PTEN.NEARBY, near, preamble: name !== 'translate' });
+    const preamble = name === 'translate' ? '' : around.preamble || await projectPreamble();
+    if (job !== mine) return;
+    const before = [around.before, head].filter(Boolean).join(/\s$/.test(around.before) ? '' : ' ');
+    const after = [foot, around.after].filter(Boolean).join(/^\s/.test(around.after) ? '' : ' ');
+    mine.port = askAI(name, { ...message, before, after, preamble }, (m) => {
       if (job !== mine) return;
       if (m.error) {
         job = null;
+        if (output.classList.contains('stale')) output.value = '';
+        output.classList.remove('stale');
         output.readOnly = false;
+        if (carry) { // a versão que estava na tela volta
+          redo = { name, message, options, show: onDone, seen: carry.seen, other: null };
+          output.value = carry.other;
+          onDone(carry.other);
+        }
         say(m.error, true);
         return;
       }
-      output.value = m.text;
+      if (!m.text && !m.done) return;
+      output.classList.remove('stale');
+      output.value = shown(m.text);
       if (!m.done) return;
       job = null;
       output.readOnly = false;
+      redo = { name, message, options, show: onDone, seen: carry?.seen || [], other: carry?.other || null };
       onDone(m.text);
     });
+  }
+
+  // ---------- outra versão ----------
+  function another() {
+    if (!ready || !redo || job) return;
+    dropVoice();
+    const { name, message, options, show: display, seen } = redo, now = output.value;
+    const avoid = [...seen.filter((v) => v !== now), now].slice(-3);
+    setReady(false);
+    $('diff').hidden = true;
+    output.hidden = false;
+    ask(name, { ...message, avoid }, 'Procurando outra versão…', display, { ...options, carry: { seen: avoid, other: now } });
+  }
+  function swapVersion() {
+    if (!ready || !redo?.other) return;
+    const now = output.value;
+    output.value = redo.other;
+    redo.other = now;
+    redo.show(output.value);
+  }
+  $('another').addEventListener('click', () => { another(); input.focus(); });
+  $('previous').addEventListener('click', () => { swapVersion(); input.focus(); });
+
+  $('direction').addEventListener('click', () => {
+    setDirection(to === 'en' ? 'pt' : 'en');
+    if (replacing === null) typedTo = to;
+    pieces = [];
+    input.focus();
+    if (typedCommand() || isDirect()) return;
+    if (input.value.trim()) preview();
+    else idleHint();
+  });
+
+  // ---------- arquivos do projeto ----------
+  // Lidos para o contexto e quando um comando precisa dos pacotes do arquivo principal ou das referências.
+  const downloads = new Map(); // id do projeto: { at, files: promessa }
+  function readProject(id, maxAge = -1) {
+    if (Date.now() - (downloads.get(id)?.at || 0) > maxAge) {
+      downloads.set(id, {
+        at: Date.now(),
+        files: fetch(`/project/${id}/download/zip`, { signal: AbortSignal.timeout(30000) })
+          .then((res) => { if (!res.ok) throw new Error(`O Overleaf não liberou o projeto (erro ${res.status}).`); return res.arrayBuffer(); })
+          .then((data) => PTEN.readZipText(data, (n) => /\.(tex|bib|md|txt)$/i.test(n))),
+      });
+    }
+    return downloads.get(id).files;
+  }
+  const forContext = (files) => files.filter((f) => /\.(tex|md|txt)$/i.test(f.name));
+
+  // Troca a cópia dos arquivos de contexto pela versão atual, se isso não encarecer o próximo pedido.
+  function freshen() {
+    const { files, source, updated } = state.project;
+    if (freshening || !source || !files.some((f) => f.on)) return;
+    if (!PTEN.shouldRefresh({ now: Date.now(), updated: Math.max(updated, triedAt), asked: state.asked, model: state.prefs.model })) return;
+    triedAt = Date.now();
+    const mine = (freshening = { dropped: false, done: null });
+    mine.done = readProject(source).then(async (all) => {
+      const texts = forContext(all), { project } = state;
+      if (mine.dropped || project.source !== source || !texts.length) return;
+      const old = new Map(project.files.map((f) => [f.name, f.on])), every = project.files.every((f) => f.on);
+      // Um arquivo novo só entra sozinho se a pessoa não tinha deixado nenhum de fora.
+      await storeProject({ updated: Date.now(), files: texts.map((f) => ({ ...f, on: old.get(f.name) ?? every })) });
+    }).catch(() => {}).finally(() => { freshening = null; });
+  }
+  // Antes de um pedido: espera um pouco pela versão atual. Se ela demorar, vale a cópia antiga até a próxima pausa.
+  async function fresh() {
+    freshen();
+    const mine = freshening;
+    if (!mine || mine.dropped) return;
+    await Promise.race([mine.done, new Promise((done) => { setTimeout(done, 4000); })]);
+    mine.dropped = true;
+  }
+
+  // Os pacotes ajudam, mas não são indispensáveis: num projeto pesado, o pedido segue sem eles e o próximo já os encontra.
+  const projectPreamble = () => Promise.race([
+    readProject(projectId, 600000).then((files) => PTEN.preambleFrom(files.filter((f) => /\.tex$/i.test(f.name)))).catch(() => ''),
+    new Promise((done) => { setTimeout(done, 6000, ''); }),
+  ]);
+  async function findReferences(text) {
+    const files = await readProject(projectId, 60000).catch(() => { downloads.delete(projectId); throw new Error('Não consegui ler o projeto para buscar as referências. Tente de novo.'); });
+    const bibs = files.filter((f) => /\.bib$/i.test(f.name)), all = bibs.flatMap((f) => PTEN.parseBib(f.text));
+    if (!all.length) throw new Error(bibs.length ? 'O arquivo .bib deste projeto está vazio.' : 'Para citar, preciso das referências, e este projeto não tem um arquivo .bib.');
+    return { all, picked: PTEN.pickReferences(all, text, 150) };
+  }
+  const NO_MATCH = 'Não achei essa referência no .bib. Tente com o autor, o ano ou palavras do título.';
+  const noMatch = (text) => /^%\s*NO MATCH\b/i.test(text.trim());
+  const unknownKeys = (text, refs, passage = '') => {
+    const known = new Set([...refs.all.map((r) => r.key), ...PTEN.citedKeys(passage)]);
+    return PTEN.citedKeys(text).filter((k) => !known.has(k));
+  };
+  // Mostra o resultado de um comando com citação: qual referência é, ou o que está errado nela.
+  function sayCitation(text, refs, passage, fallback) {
+    const wrong = unknownKeys(text, refs, passage);
+    if (wrong.length) { say(`Atenção: ${wrong.join(', ')} não está no .bib. Confira antes de inserir.`, true); return; }
+    const old = PTEN.citedKeys(passage || '');
+    const found = PTEN.citedKeys(text).filter((k) => !old.includes(k)).map((k) => refs.all.find((r) => r.key === k));
+    const names = found.map((r) => `${r.author.split(/[;,]/)[0] || r.key} (${r.year || 's.d.'}), ${r.title}`).join('; ');
+    say(names ? `${names.length > 160 ? `${names.slice(0, 160)}…` : names}. Enter ${passage ? 'troca o trecho' : 'insere'}.` : fallback);
   }
   // ---------- comandos ----------
   const EMPTY_COMMAND = /(?:^|\n)\s*\/\s*(?:latex)?\s*$/i; // só a barra ou /latex, sem o pedido
@@ -197,9 +359,29 @@
     if (EMPTY_COMMAND.test(text)) { say(commandHint()); return; }
     command = text;
     const mine = (job = { port: null });
+    let refs = null;
+    if (PTEN.wantsCitation(text)) {
+      const company = PTEN.providerOf(state.prefs.model);
+      if (state.prefs.citeOk !== company && citeAsked !== text) {
+        job = null;
+        citeAsked = text;
+        say(`Para citar, autores, títulos e anos do seu .bib vão para a ${PTEN.COMPANY[company]}. Enter confirma.`);
+        return;
+      }
+      if (state.prefs.citeOk !== company) {
+        state.prefs.citeOk = company;
+        background('savePrefs', { prefs: { citeOk: company } }).catch(() => {});
+      }
+      say('Lendo as referências do projeto…');
+      try { refs = await findReferences(text); } catch (e) {
+        if (job === mine) { job = null; say(e.message, true); }
+        return;
+      }
+      if (job !== mine) return;
+    }
     const { selected } = await editor('read', { nearby: 1 });
     if (job !== mine) return;
-    if (selected?.trim()) { editSelected(text, selected, mine); return; }
+    if (selected?.trim()) { editSelected(text, selected, mine, refs); return; }
     job = null;
     const query = figure ? null : PTEN.figureQuery(text);
     if (query !== null) {
@@ -219,24 +401,42 @@
       }
       [figure] = found;
     }
-    ask('command', { command: text, figure, dictated: voiced }, 'Gerando o LaTeX…', () => {
+    ask('command', { command: text, figure, references: refs?.picked, dictated: voiced }, 'Gerando o LaTeX…', (result) => {
+      if (refs && noMatch(result)) { output.value = ''; say(NO_MATCH, true); return; }
       setReady(true);
+      if (refs) { sayCitation(result, refs, '', 'Confira o LaTeX. Enter insere.'); return; }
       say(figure ? `Figura: ${figure}. Enter insere.` : 'Confira o LaTeX. Enter insere.');
     });
   }
 
   // Com um trecho selecionado, o comando altera o trecho em vez de inserir algo novo.
-  async function editSelected(text, selected, mine) {
+  async function editSelected(text, selected, mine, refs) {
     editing = selected;
     say('Alterando o trecho selecionado…');
     const figures = selected.includes('\\includegraphics') ? await listFigures().catch(() => []) : [];
     if (job !== mine) return;
     const passage = selected.trim();
-    ask('edit', { command: text, passage, figures, dictated: voiced }, 'Alterando o trecho selecionado…', (result) => {
+    ask('edit', { command: text, passage, figures, references: refs?.picked, dictated: voiced }, 'Alterando o trecho selecionado…', (result) => {
+      if (refs && noMatch(result)) { output.value = ''; say(NO_MATCH, true); return; }
       if (result.trim() === passage) { say('O trecho não mudou. Tente explicar o pedido de outro jeito.', true); return; }
       showDiff(passage, result);
       setReady(true);
-      say('Confira a alteração. Enter troca o trecho.');
+      if (refs) sayCitation(result, refs, passage, 'Confira a alteração. Enter troca o trecho.');
+      else say('Confira a alteração. Enter troca o trecho.');
+    });
+  }
+
+  // Ações prontas: o mesmo que Alterar, com o pedido já escrito.
+  const QUICK = {
+    shorten: '/latex encurte este trecho em cerca de um terço, sem perder informações, dados nem citações',
+    formal: '/latex reescreva este trecho em tom acadêmico mais formal, sem mudar o sentido',
+  };
+  for (const [id, request] of Object.entries(QUICK)) {
+    $(id).addEventListener('click', () => {
+      if (typedCommand()) { remember(typedCommand()); input.value = ''; }
+      startEdit();
+      input.value = input.value.replace(/\/latex $/, request);
+      runCommand(request);
     });
   }
 
@@ -295,6 +495,7 @@
     port?.disconnect();
     suggestions = [];
     if (!$('review').hidden) view('main');
+    editor('back'); // se uma sugestão foi mostrada no texto, o cursor volta para onde estava
   }
 
   // Sem sugestões pendentes, volta à tela principal e devolve o cursor ao editor.
@@ -308,19 +509,25 @@
     closeReview();
     dropVoice();
     if (!state.hasKey) { view('main'); idleHint(); return; }
-    const at = await editor('read', { nearby: PTEN.NEARBY });
+    const anchor = ++nextLink;
+    let at = await editor('read', { nearby: PTEN.NEARBY });
+    const whole = !at.error && !at.selected.trim(); // sem seleção, vale o parágrafo do cursor
+    if (whole && !(await editor('paragraph', { id: anchor })).error) at = await editor('read', { nearby: PTEN.NEARBY, near: anchor });
     if (!at.selected?.trim()) {
       view('main');
       if (at.error) sayProblem(at.error);
-      else say('Selecione no Overleaf o trecho que quer revisar.', true);
+      else say('Ponha o cursor num parágrafo do Overleaf, ou selecione o trecho que quer revisar.', true);
       return;
     }
     if (replacing !== null) reset();
-    const anchor = ++nextLink;
-    await editor('anchor', { id: anchor });
+    if (!whole) await editor('anchor', { id: anchor });
     renderSuggestions();
     view('review');
-    reviewSay('Revisando…');
+    $('review').focus();
+    reviewSay(whole ? 'Revisando o parágrafo do cursor…' : 'Revisando…');
+    const turn = (reviewPort = { disconnect() {} }); // a vez desta revisão, até o pedido sair
+    await fresh();
+    if (reviewPort !== turn) return;
     const port = askAI('review', { passage: at.selected, before: at.before, after: at.after }, async (m) => {
       if (reviewPort !== port || (!m.done && !m.error)) return;
       if (m.error) { reviewPort = null; reviewSay(m.error, true); return; }
@@ -332,16 +539,42 @@
       suggestions = items;
       renderSuggestions();
       const left = m.dropped ? ` ${m.dropped} não pude localizar no texto.` : '';
-      if (items.length) reviewSay(`${items.length} ${items.length > 1 ? 'sugestões' : 'sugestão'}.${left}`);
-      else endReview(`Nada a corrigir neste trecho.${left}`);
+      const here = $('review').contains(root.activeElement); // se a pessoa voltou a escrever no editor, não tira o foco de lá
+      if (items.length) reviewSay(`${items.length} ${items.length > 1 ? 'sugestões' : 'sugestão'}.${left}${here ? ' Enter aceita, Delete ignora.' : ''}`);
+      if (items.length && here) showCard(0);
+      else if (!items.length) endReview(`Nada a corrigir neste trecho.${left}`);
     });
     reviewPort = port;
   }
 
+  const cards = () => [...$('suggestionsList').children];
+  const currentCard = () => cards().findIndex((c) => c.contains(root.activeElement));
+  function showCard(i) {
+    const at = Math.max(0, Math.min(i, suggestions.length - 1));
+    (cards()[at] || $('review')).focus();
+    if (suggestions[at]) editor('reveal', { id: suggestions[at].id });
+  }
+  function ignore(s) {
+    suggestions = suggestions.filter((x) => x !== s);
+    renderSuggestions();
+    if (!suggestions.length) endReview('Revisão concluída.');
+  }
+  $('review').addEventListener('keydown', (e) => {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !suggestions.length) return;
+    const i = currentCard(), step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (step) showCard(i < 0 ? 0 : i + step);
+    else if (i < 0 || e.repeat) return;
+    else if (e.key === 'Enter' && e.target.classList.contains('card')) accept([suggestions[i]]); // num botão, Enter é o clique dele
+    else if (e.key === 'Delete' || e.key === 'Backspace') ignore(suggestions[i]);
+    else return;
+    e.preventDefault();
+  });
+
   function renderSuggestions() {
+    const focused = currentCard();
     $('acceptAll').hidden = !suggestions.length;
     $('suggestionsList').replaceChildren(...suggestions.map((s) => {
-      const card = make('div', { className: 'card' });
+      const card = make('div', { className: 'card', tabIndex: 0 });
       const change = make('button', { className: 'change', title: 'Mostrar no texto' });
       change.append(make('del', { textContent: s.original }), ' → ',
         s.replacement ? make('ins', { textContent: s.replacement }) : make('ins', { textContent: '(cortar)' }));
@@ -349,14 +582,11 @@
       const yes = make('button', { className: 'accept line', textContent: 'Aceitar' });
       const no = make('button', { className: 'ignore', textContent: 'Ignorar' });
       yes.addEventListener('click', () => accept([s]));
-      no.addEventListener('click', () => {
-        suggestions = suggestions.filter((x) => x !== s);
-        renderSuggestions();
-        if (!suggestions.length) endReview('Revisão concluída.');
-      });
+      no.addEventListener('click', () => ignore(s));
       card.append(change, make('p', { textContent: `${s.kind === 'error' ? 'Correção' : 'Melhoria'}: ${s.reason}` }), row(yes, no));
       return card;
     }));
+    if (focused >= 0 && suggestions.length) showCard(focused); // segue para a próxima
   }
 
   async function accept(list) {
@@ -379,7 +609,7 @@
   }
   $('acceptAll').addEventListener('click', () => accept(suggestions));
   $('reviewBack').addEventListener('click', () => { closeReview(); input.focus(); });
-  $('reviewSelection').addEventListener('click', startReview);
+  for (const id of ['reviewSelection', 'reviewParagraph']) $(id).addEventListener('click', startReview);
 
   // ---------- ditado ----------
   // O áudio é reconhecido pelo serviço de voz do próprio navegador.
@@ -423,7 +653,7 @@
       mine.after = input.value.slice(input.selectionEnd);
     } else mine.before = isDirect() && input.value.trim() ? `${input.value.trimEnd()}\n/` : '/';
 
-    rec.lang = 'pt-BR';
+    rec.lang = to === 'pt' && !isCommand ? 'en-US' : 'pt-BR';
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e) => {
@@ -482,6 +712,7 @@
 
   // Traduz o trecho selecionado no editor. Devolve false se não houver seleção.
   async function useSelection() {
+    if (!$('review').hidden) await editor('back'); // o trecho mostrado pela revisão não é uma seleção da pessoa
     const { selected } = await editor('read', { nearby: 1 });
     if (!selected?.trim()) return false;
     closeReview();
@@ -494,20 +725,76 @@
     stash = keep;
     replacing = selected;
     input.value = selected.trim();
+    setDirection(PTEN.isEnglish(selected) ? 'pt' : 'en');
     renderSelection();
     preview();
     return true;
   }
-  const preview = () => translate(input.value, () => { setReady(true); idleHint(); });
+  function preview() {
+    const plan = PTEN.planTranslation(pieces, input.value);
+    const done = (text) => {
+      pieces = [...plan.head, ...(plan.source ? [{ pt: plan.source, en: text, gap: plan.gap }] : []), ...plan.foot];
+      output.value = PTEN.joinPieces(pieces);
+      // Outra versão refaz o campo inteiro, não só a última frase.
+      const whole = PTEN.planTranslation([], input.value);
+      redo = {
+        name: 'translate', message: { source: whole.source, dictated: voiced, to }, options: { plan: whole }, seen: [], other: null,
+        show: (version) => { pieces = [{ pt: whole.source, en: version, gap: '' }]; setReady(true); idleHint(); },
+      };
+      setReady(true);
+      idleHint();
+    };
+    if (plan.source || !input.value.trim()) translate(plan.source, done, { plan });
+    else { cancelJob(); done(); } // só saiu texto: o resto já está traduzido
+  }
+
+  // ---------- recuperar o que foi escrito ----------
+  function remember(text) {
+    recalled = null;
+    if (!text || replacing !== null) return;
+    const old = history.findIndex((h) => h.text === text);
+    if (old >= 0) history.splice(old, 1);
+    history.push({ text, pieces, to });
+    if (history.length > 20) history.shift();
+  }
+
+  // Setas no campo vazio, ou num texto recuperado que não mudou. Devolve false se a seta deve só mover o cursor.
+  function recall(step) {
+    if (replacing !== null || (recalled === null ? input.value.trim() : input.value !== history[recalled].text)) return false;
+    const i = (recalled ?? history.length) + step;
+    if (i < 0) return true;
+    if (i >= history.length && recalled === null) return false;
+    dropVoice();
+    voiced = false;
+    cancelJob();
+    setReady(false);
+    recalled = i < history.length ? i : null;
+    const entry = history[i] || { text: '', pieces: [] };
+    input.value = entry.text;
+    input.setSelectionRange(entry.text.length, entry.text.length);
+    output.value = '';
+    pieces = entry.pieces;
+    if (entry.to) setDirection(typedTo = entry.to);
+    if (!entry.text) idleHint();
+    else if (typedCommand()) say(commandHint());
+    else if (isDirect()) say('Enter insere de novo.');
+    else if (PTEN.planTranslation(pieces, entry.text).source) say('Enter traduz.');
+    else preview();
+    return true;
+  }
 
   function onInput() {
+    recalled = null;
     dropVoice(); // quem digita assume o texto
     if (!input.value.trim()) voiced = false;
+    if (input.value.trim()) freshen(); // enquanto a pessoa escreve, para o pedido não esperar
     if (isDirect()) { syncDirect(); return; }
     cancelJob();
     setReady(false);
     if (!input.value.trim()) { output.value = ''; idleHint(); return; }
     if (typedCommand()) { output.value = ''; say(commandHint()); return; }
+    if (!PTEN.planTranslation(pieces, input.value).source) { preview(); return; }
+    output.classList.add('stale');
     timer = setTimeout(preview, PAUSE);
   }
 
@@ -557,6 +844,7 @@
       return;
     }
     const swapped = target !== null;
+    remember(command || input.value.trim());
     if (command && isDirect()) {
       // As frases já ligadas ao documento continuam na janela; só o comando sai.
       const typed = command;
@@ -568,7 +856,7 @@
       output.value = '';
       setReady(false);
     } else reset();
-    say(done);
+    say(!swapped && history.length === 1 ? `${done} A seta para cima traz o texto de volta.` : done);
     if (swapped) editor('focus'); // pronto para selecionar o próximo trecho
     else input.focus();
   }
@@ -605,21 +893,32 @@
     const isLatex = kind === 'latex';
     notice(isLatex ? 'Gerando o LaTeX…' : 'Traduzindo…');
     try {
-      if (!(await background('state')).hasKey) throw new Error('Abra Opções para informar a chave de API e autorizar o envio dos textos.');
+      state = await background('state');
+      const { hasKey, prefs } = state;
+      if (!hasKey) throw new Error('Abra Opções para informar a chave de API e autorizar o envio dos textos.');
       const command = `/latex ${source.replace(/^\/\s*(?:latex\s+)?/i, '')}`;
       const figure = isLatex ? await inlineFigure(command) : undefined;
-      const around = await editor('read', { nearby: PTEN.NEARBY, near: id, preamble: isLatex });
+      const cites = isLatex && PTEN.wantsCitation(command);
+      if (cites && prefs.citeOk !== PTEN.providerOf(prefs.model)) throw new Error('Para citar, as referências do seu .bib vão para a IA. Confirme uma vez pela janela: abra-a e peça, por exemplo, /cite Silva 2020.');
+      const refs = cites ? await findReferences(command) : null;
+      await fresh();
       if (!active()) return;
-      const context = { before: around.before || '', after: around.after || '', preamble: around.preamble || '' };
-      mine.port = askAI(isLatex ? 'command' : 'translate', { ...(isLatex ? { command, figure } : { source, to: kind === 'en-pt' ? 'pt' : 'en' }), ...context }, async (m) => {
+      const around = await editor('read', { nearby: PTEN.NEARBY, near: id, preamble: isLatex });
+      const preamble = isLatex ? around.preamble || await projectPreamble() : '';
+      if (!active()) return;
+      const context = { before: around.before || '', after: around.after || '', preamble };
+      mine.port = askAI(isLatex ? 'command' : 'translate', { ...(isLatex ? { command, figure, references: refs?.picked } : { source, to: kind === 'en-pt' ? 'pt' : 'en' }), ...context }, async (m) => {
         if (!active()) return;
         if (m.error) { fail(m.error); return; }
         if (!m.done) return;
         if (!m.text) { fail('A IA não devolveu texto. Nada foi inserido.'); return; }
+        if (refs && noMatch(m.text)) { fail(NO_MATCH); return; }
         const { error } = await editor('inline', { id, source, text: m.text });
         if (error) { fail(INLINE_ERRORS[error] || `Não consegui alterar o documento: ${error}`); return; }
         if (!active()) return;
         inlineJobs.delete(id);
+        const wrong = refs ? unknownKeys(m.text, refs) : [];
+        if (wrong.length) notice(`Atenção: ${wrong.join(', ')} não está no .bib. Confira a citação.`, true);
         if (!inlineJobs.size && !$('notice').classList.contains('error')) notice('');
       });
     } catch (e) { fail(e.message); }
@@ -716,10 +1015,17 @@
 
   input.addEventListener('input', onInput);
   output.addEventListener('input', () => dropVoice()); // quem corrige o inglês encerra o ditado
+  output.addEventListener('input', () => {
+    if (isDirect() || job || command) return;
+    if (!output.value.trim()) { pieces = []; return; } // apagar o inglês permite traduzir tudo de novo
+    const { head, source } = PTEN.planTranslation(pieces, input.value);
+    if (!source && head.length === pieces.length) pieces = PTEN.editPieces(head, output.value);
+  });
   output.addEventListener('input', () => setReady(!job && (!!command || !!review || !isDirect()) && !!output.value.trim()));
   for (const field of [input, output]) {
     field.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { show(false); return; }
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (step && field === input && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && recall(step)) { e.preventDefault(); return; }
       if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
       e.preventDefault();
       if (ready) commit();
@@ -731,7 +1037,8 @@
     });
   }
   $('insert').addEventListener('click', () => commit());
-  $('clear').addEventListener('click', () => { reset(); input.focus(); });
+  $('panel').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing) show(false); });
+  $('clear').addEventListener('click', () => { remember(input.value.trim()); reset(); input.focus(); });
   $('keep').addEventListener('change', async (e) => {
     state.prefs.keepOriginal = e.target.checked;
     if (ready) idleHint();
@@ -773,9 +1080,11 @@
       saveBox();
       $('panel').hidden = true;
       $('launcher').hidden = false;
+      editor('focus');
       return;
     }
     await refresh();
+    freshen();
     $('panel').hidden = false;
     $('launcher').hidden = true;
     place(state.prefs.box);
@@ -788,6 +1097,7 @@
   $('useSelection').addEventListener('click', useSelection);
   for (const id of ['dictate', 'dictateCommand']) $(id).addEventListener('click', () => startVoice(id));
   renderVoice();
+  setDirection('en');
   $('title').title = `Traduleaf, versão ${chrome.runtime.getManifest().version}`;
   let selectionTimer = 0;
   document.addEventListener('pten:selection', (evt) => {
@@ -800,7 +1110,7 @@
     }, 150);
   });
   chrome.runtime.onMessage.addListener(async (m) => {
-    if (m.type !== 'toggle') {
+    if (m.type !== 'toggle' && m.type !== 'icon') {
       if ($('panel').hidden) await show(true, { selection: false });
       if (m.type === 'review') { startReview(); return; }
       if (m.type === 'edit') { startEdit(); return; }
@@ -810,6 +1120,11 @@
       return;
     }
     if (!$('panel').hidden && !$('useSelection').hidden) useSelection();
+    else if (!$('panel').hidden && m.type === 'toggle' && document.activeElement !== host) { // o cursor estava no editor
+      if (!$('review').hidden) { showCard(0); return; }
+      view('main');
+      input.focus();
+    }
     else show($('panel').hidden);
   });
   window.addEventListener('focus', () => { if (!$('panel').hidden) refresh(); });
@@ -830,15 +1145,22 @@
     const open = $('drawer').hidden;
     closeReview();
     view(open ? 'drawer' : 'main');
+    if (open) loadGlossaries();
   });
   function ctxSay(text, error = false) {
     $('ctxStatus').textContent = text;
     $('ctxStatus').classList.toggle('error', error);
   }
-  async function saveProject(patch) {
+  const projectName = () => document.title.replace(/\s+-\s+(?:Online LaTeX Editor\b|Overleaf\b).*$/i, '').trim();
+  async function storeProject(values) {
+    const patch = { ...values, name: projectName() };
     Object.assign(state.project, patch);
     renderContext();
     await background('saveProject', { patch }).catch((e) => ctxSay(e.message, true));
+  }
+  function saveProject(values) {
+    pieces = []; // com outros termos ou arquivos, a tradução pode mudar
+    return storeProject(values);
   }
   function row(...children) {
     const div = document.createElement('div');
@@ -849,7 +1171,8 @@
   function make(tag, props) { return Object.assign(document.createElement(tag), props); }
 
   function renderContext() {
-    const { files, glossary, source, updated } = state.project;
+    const { files, glossary, source, updated, instructions } = state.project;
+    if (root.activeElement !== $('instructions')) $('instructions').value = instructions;
     $('files').replaceChildren(...files.map((f, i) => {
       const box = make('input', { type: 'checkbox', checked: f.on, id: `file${i}` });
       box.addEventListener('change', () => saveProject({ files: files.map((x, j) => (j === i ? { ...x, on: box.checked } : x)) }));
@@ -859,9 +1182,12 @@
       return row(box, name, make('small', { textContent: `${Math.ceil(f.text.length / 1000)} mil caracteres` }));
     }));
     if (files.length) {
-      const { skipped, chars } = PTEN.packFiles(files, PTEN.CONTEXT_LIMIT);
+      const { skipped, chars } = PTEN.packFiles(files, PTEN.CONTEXT_LIMIT), { model } = state.prefs;
+      const { first, next } = PTEN.contextCost(model, chars);
+      $('ctxCost').hidden = !chars;
+      $('ctxCost').textContent = `Custo estimado com o ${PTEN.MODELS[model].name}: ${PTEN.usd(first)} no primeiro pedido e ${PTEN.usd(next)} em cada um dos seguintes, sem pausas de mais de ${PTEN.CACHE_MINUTES[PTEN.providerOf(model)]} minutos.`;
       const from = source === projectId ? 'deste projeto' : 'de outro projeto';
-      const total = `${Math.ceil(chars / 1000)} mil caracteres ${from}, lidos em ${new Date(updated).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.`;
+      const total = `${Math.ceil(chars / 1000)} mil caracteres ${from}, lidos em ${new Date(updated).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. Eles se atualizam sozinhos depois de uma pausa sua.`;
       ctxSay(skipped.length ? `${total} Não couberam no limite: ${skipped.join(', ')}.` : total, skipped.length > 0);
     }
     $('suggest').disabled = !files.some((f) => f.on);
@@ -876,9 +1202,7 @@
     if (!id) { ctxSay('Esse link não parece ser de um projeto do Overleaf.', true); return; }
     ctxSay('Lendo o projeto…');
     try {
-      const res = await fetch(`/project/${id}/download/zip`);
-      if (!res.ok) throw new Error(`O Overleaf não liberou o projeto (erro ${res.status}).`);
-      const texts = await PTEN.readZipText(await res.arrayBuffer(), (n) => /\.(tex|md|txt)$/i.test(n));
+      const texts = forContext(await readProject(id));
       if (!texts.length) throw new Error('Não encontrei arquivos .tex nesse projeto.');
       const old = new Map(state.project.files.map((f) => [f.name, f.on]));
       await saveProject({ source: id, updated: Date.now(), files: texts.map((f) => ({ ...f, on: old.get(f.name) ?? true })) });
@@ -886,6 +1210,30 @@
   }
   $('load').addEventListener('click', () => loadFrom(projectId));
   $('loadOther').addEventListener('click', () => loadFrom(PTEN.projectIdFrom($('other').value)));
+
+  let instructionsTimer = 0;
+  $('instructions').addEventListener('input', () => {
+    clearTimeout(instructionsTimer);
+    instructionsTimer = setTimeout(() => saveProject({ instructions: $('instructions').value.trim() }), 500);
+  });
+
+  // Glossários de outros projetos: os termos são copiados, e os que já existem aqui ficam como estão.
+  let glossaries = [];
+  async function loadGlossaries() {
+    glossaries = await background('glossaries').catch(() => []);
+    $('otherGlossary').hidden = !glossaries.length;
+    $('otherGlossary').replaceChildren(make('option', { value: '', textContent: 'Copiar termos de outro projeto…' }), ...glossaries.map(({ id, name, glossary }) => {
+      const sample = name ? '' : `: ${glossary.slice(0, 3).map((t) => t.pt).join(', ')}${glossary.length > 3 ? '…' : ''}`;
+      return make('option', { value: id, textContent: `${name || 'Projeto sem nome'} (${glossary.length} ${glossary.length > 1 ? 'termos' : 'termo'}${sample})` });
+    }));
+  }
+  $('otherGlossary').addEventListener('change', (e) => {
+    const from = glossaries.find((g) => g.id === e.target.value);
+    e.target.value = '';
+    if (!from) return;
+    const own = new Set(state.project.glossary.map((t) => t.pt.toLowerCase()));
+    addTerms(from.glossary.filter((t) => !own.has(t.pt.toLowerCase())));
+  });
 
   const addTerms = (terms) => saveProject({ glossary: PTEN.mergeGlossary(state.project.glossary, terms) });
   $('termForm').addEventListener('submit', (e) => {
@@ -897,8 +1245,8 @@
   });
   $('addTerm').addEventListener('click', () => {
     const picked = (f) => f.value.slice(f.selectionStart, f.selectionEnd).trim();
-    $('pt').value = picked(input);
-    $('en').value = picked(output);
+    $('pt').value = picked(to === 'en' ? input : output);
+    $('en').value = picked(to === 'en' ? output : input);
     $('tools').click();
     ($('pt').value ? $('en') : $('pt')).focus();
   });

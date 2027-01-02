@@ -338,6 +338,201 @@ function ok(v, msg) { if (!v) throw new Error(msg || 'esperado verdadeiro'); }
     eq([C.keyProblem('anthropic', 'sk-ant-abc'), C.keyProblem('openai', 'sk-proj-abc'), C.keyProblem('openai', 'sk-abc'), C.keyProblem('openai', '')], [null, null, null, null]);
   });
 
+  // ---------- traduzir só o que mudou ----------
+  const S = (pt, gap = '') => ({ pt, en: `[${pt}]`, gap });
+  const plan = (pieces, text) => { const r = C.planTranslation(pieces, text); return [r.head.map((p) => p.pt), r.source, r.foot.map((p) => p.pt)]; };
+  await test('frase nova no fim: só ela vai para a tradução', () => {
+    eq(plan([S('Um.'), S('Dois.', ' ')], 'Um. Dois. Três.'), [['Um.', 'Dois.'], 'Três.', []]);
+  });
+  await test('frase mudada no meio: só ela vai, e as vizinhas ficam', () => {
+    eq(plan([S('Um.'), S('Dois.', ' '), S('Três.', ' ')], 'Um. Dois mudou. Três.'), [['Um.'], 'Dois mudou.', ['Três.']]);
+  });
+  await test('frase apagada: nada a traduzir', () => {
+    eq(plan([S('Um.'), S('Dois.', ' '), S('Três.', ' ')], 'Um. Três.'), [['Um.'], '', ['Três.']]);
+    eq(plan([S('Um.'), S('Dois.', ' ')], ' Um. '), [['Um.'], '', []]);
+  });
+  await test('frase que ainda não terminou é retraduzida inteira', () => {
+    eq(plan([S('O erro')], 'O erro caiu.'), [[], 'O erro caiu.', []]);
+    eq(plan([S('Um.'), S('O erro', ' ')], 'Um. O erro caiu.'), [['Um.'], 'O erro caiu.', []]);
+    eq(plan([S('Um.'), S('Dois.', ' ')], 'Um Dois.'), [[], 'Um Dois.', []]);
+    eq(plan([S('Veja a Fig.')], 'Veja a Fig. 2.'), [[], 'Veja a Fig. 2.', []]);
+  });
+  await test('linha em branco separa, mesmo sem ponto', () => {
+    eq(plan([S('Título')], 'Título\n\nTexto.'), [['Título'], 'Texto.', []]);
+    eq(plan([S('Título')], 'Título\nTexto.'), [[], 'Título\nTexto.', []]);
+  });
+  await test('comando LaTeX aberto não é partido ao meio', () => {
+    eq(plan([S('\\textbf{Um.')], '\\textbf{Um. Dois.}'), [[], '\\textbf{Um. Dois.}', []]);
+    eq(plan([S('\\begin{itemize} \\item Um.')], '\\begin{itemize} \\item Um. \\item Dois. \\end{itemize}')[0], []);
+    eq(plan([S('Custa \\{5.')], 'Custa \\{5. Fim.'), [['Custa \\{5.'], 'Fim.', []]);
+    eq(plan([S('Se $x=1.')], 'Se $x=1. 5$ vale.')[0], []);
+  });
+  await test('frases repetidas não são contadas duas vezes', () => {
+    eq(plan([S('Sim.'), S('Sim.', ' ')], 'Sim.'), [['Sim.'], '', []]);
+  });
+  await test('a tradução montada respeita os parágrafos do português', () => {
+    const { head, source, gap, foot } = C.planTranslation([S('Um.'), S('Três.', ' ')], 'Um.\n\nDois. Três.');
+    eq(C.joinPieces([...head, { pt: source, en: '[Dois.]', gap }, ...foot]), '[Um.]\n\n[Dois.] [Três.]');
+  });
+  await test('a correção feita à mão no inglês fica na frase certa', () => {
+    const pieces = [S('Um.'), S('Dois.', ' '), S('Três.', ' ')];
+    const edited = C.editPieces(pieces, '[Um.] [Two!] [Três.]');
+    eq(edited.map((p) => p.en), ['[Um.]', '[Two!]', '[Três.]']);
+    const r = C.planTranslation(edited, 'Um. Dois. Quatro.');
+    eq([C.joinPieces(r.head), r.source], ['[Um.] [Two!]', 'Quatro.']);
+  });
+  await test('correção que junta frases, acrescenta ou apaga também é guardada', () => {
+    const pieces = [S('Um.'), S('Dois.', ' '), S('Três.', ' ')];
+    eq(C.editPieces(pieces, '[Um.] and [Três.]').map((p) => [p.pt, p.en]), [['Um.', '[Um.]'], ['Dois.', 'and'], ['Três.', '[Três.]']]);
+    eq(C.joinPieces(C.editPieces(pieces, '[Um.] [Dois.] [Três.] More.')), '[Um.] [Dois.] [Três.] More.');
+    eq(C.joinPieces(C.editPieces(pieces, 'Start [Um.] [Dois.] [Três.]')), 'Start [Um.] [Dois.] [Três.]');
+    eq(C.joinPieces(C.editPieces(pieces, '[Um.] [Três.]')), '[Um.] [Três.]');
+    eq(C.joinPieces(C.editPieces(pieces, 'tudo outro')), 'tudo outro');
+    eq(C.planTranslation(C.editPieces(pieces, 'tudo outro'), 'Um. Dois. Três.').source, '');
+  });
+
+  // ---------- sentido, instruções, versões ----------
+  await test('reconhece trecho em inglês, e na dúvida fica com o português', () => {
+    const en = ['The error was small.', 'We propose a method for \\textbf{robust} training of networks.', 'The results of the \\ref{tab:x} are in the paper, from São Paulo.'];
+    const pt = ['O erro foi pequeno.', 'measured', '', 'Propomos o uso de deep learning e de transfer learning com the best model.', '\\begin{table}[h] a & b \\end{table}', 'Resultados do método no conjunto de teste'];
+    eq(en.map(C.isEnglish), [true, true, true]);
+    eq(pt.map(C.isEnglish), [false, false, false, false, false, false]);
+  });
+  const ctx = { model: 'claude-opus-5-6', effort: 'low', files: [], glossary: [], before: '', after: '' };
+  const userText = (r) => r.body.messages[0].content, fixed = (r) => r.body.system.map((s) => s.text).join('\n');
+  await test('as instruções do projeto vão em todos os pedidos, na parte fixa', () => {
+    const c = { ...ctx, instructions: 'Inglês britânico.' };
+    for (const r of [C.buildTranslateRequest({ ...c, source: 'a' }), C.buildCommandRequest({ ...c, command: '/x' }), C.buildEditRequest({ ...c, command: '/x', passage: 'a' }), C.buildReviewRequest({ ...c, passage: 'a' })]) {
+      ok(fixed(r).includes('<author_instructions>\nInglês britânico.\n</author_instructions>'));
+      ok(!userText(r).includes('britânico'));
+      ok(r.body.system.at(-1).cache_control);
+    }
+    ok(!/<author_instructions>\n/.test(fixed(C.buildTranslateRequest({ ...ctx, source: 'a', instructions: '  ' }))));
+  });
+  await test('outra versão: o pedido mostra as anteriores', () => {
+    const r = [C.buildTranslateRequest({ ...ctx, source: 'a', avoid: ['One.', 'Two.'] }), C.buildCommandRequest({ ...ctx, command: '/x', avoid: ['One.'] }), C.buildEditRequest({ ...ctx, command: '/x', passage: 'a', avoid: ['One.'] })].map(userText);
+    for (const t of r) ok(t.includes('<previous_version>\nOne.\n</previous_version>'));
+    ok(r[0].includes('<previous_version>\nTwo.\n</previous_version>'));
+    ok(!userText(C.buildTranslateRequest({ ...ctx, source: 'a' })).includes('previous_version'));
+  });
+
+  // ---------- citações ----------
+  const BIB = `@string{ieee = "IEEE"}
+@comment{ @article{fora, title={x}} }
+@article{silva2020,
+  author = {Silva, Jo{\\~a}o and Concei{\\c c}{\\~a}o, Ana and Lima, B. and Reis, C.},
+  title = {{Redes} neurais profundas em {UTI}s},
+  journal = ieee, year = 2020
+}
+@InProceedings{souza_19, title = "Um {\\"U}ber teste, com v{\\'\\i}rgula", author="Souza, Mar{\\'\\i}a", date = {2019-05-01}}
+@book(knuth, title={The TeXbook}, author={Knuth, Donald E.}, year={1984})
+@misc{semnada}`;
+  await test('lê o .bib, com chaves aninhadas, aspas e acentos', () => {
+    eq(C.parseBib(BIB), [
+      { key: 'silva2020', author: 'Silva, João; Conceição, Ana; Lima, B. et al.', year: '2020', title: 'Redes neurais profundas em UTIs' },
+      { key: 'souza_19', author: 'Souza, María', year: '2019', title: 'Um Über teste, com vírgula' },
+      { key: 'knuth', author: 'Knuth, Donald E.', year: '1984', title: 'The TeXbook' },
+      { key: 'semnada', author: '', year: '', title: '' },
+    ]);
+  });
+  await test('.bib quebrado não trava nem perde as entradas boas', () => {
+    eq(C.parseBib('@article{a, title={Sem fim').map((r) => r.key), ['a']);
+    eq(C.parseBib('texto @ solto\n@article{b, title={B}}').map((r) => r.key), ['b']);
+    eq(C.parseBib(''), []);
+  });
+  await test('sabe quando o comando pede uma citação', () => {
+    for (const s of ['/latex cite o artigo do Silva sobre redes', '/citar Silva 2020', '/latex parágrafo sobre redes, citando Souza', '/latex mantenha o texto e cite Souza', '/latex sem alterar o sentido, cite Souza', '/citação do Knuth', '/latex \\cite Silva']) ok(C.wantsCitation(s), s);
+    for (const s of ['/latex tabela com recitais', '/latex referência à figura 2', '/latex lista de cidades', '/figura explicitação', '/latex encurte sem perder dados nem citações', '/latex resuma sem mexer nas citações', '/latex mantenha as citações', '/latex não cite ninguém']) ok(!C.wantsCitation(s), s);
+  });
+  await test('com .bib grande, manda primeiro as que combinam com o pedido', () => {
+    const many = Array.from({ length: 500 }, (_, i) => ({ key: `k${i}`, author: 'Outro', year: '2001', title: `Tema ${i}` }));
+    many[420] = { key: 'silva2020', author: 'Silva, João', year: '2020', title: 'Redes neurais' };
+    const some = C.pickReferences(many, '/latex cite o Silva sobre redes', 100);
+    eq([some.length, some[0].key], [100, 'silva2020']);
+    eq(C.pickReferences(many.slice(0, 3), 'x', 100).length, 3);
+  });
+  await test('as referências vão no pedido, e as chaves citadas são conferidas', () => {
+    const references = C.parseBib(BIB).slice(0, 1);
+    for (const r of [C.buildCommandRequest({ ...ctx, command: '/cite Silva', references }), C.buildEditRequest({ ...ctx, command: '/cite Silva', passage: 'a', references })]) {
+      ok(userText(r).includes('<references>\nsilva2020 | Silva, João; Conceição, Ana; Lima, B. et al. | 2020 | Redes neurais profundas em UTIs\n</references>'), userText(r));
+    }
+    eq(C.citedKeys('Veja \\citep[p.~2]{a, b} e \\citeonline{c}; \\textcite{a} \\ref{x}'), ['a', 'b', 'c']);
+  });
+
+  // ---------- projeto em vários arquivos ----------
+  await test('acha os pacotes no arquivo principal, seguindo o que ele inclui', () => {
+    const files = [
+      { name: 'cap/um.tex', text: '\\chapter{Um}' },
+      { name: 'modelo/exemplo.tex', text: '\\documentclass{book}\\usepackage{errado}\\begin{document}\\end{document}' },
+      { name: 'tese.tex', text: '\\documentclass{abntex2}\n\\input{config/pacotes}\n\\input{falta}\n\\begin{document}\n\\include{cap/um}\n\\end{document}' },
+      { name: 'config/pacotes.tex', text: '\\usepackage{booktabs}' },
+    ];
+    const p = C.preambleFrom(files);
+    ok(p.includes('abntex2') && p.includes('\\usepackage{booktabs}') && p.includes('\\input{falta}') && !p.includes('errado') && !p.includes('\\begin{document}'), p);
+    eq(C.preambleFrom(files.slice(0, 1)), '');
+    eq(C.preambleFrom([]), '');
+  });
+
+  // ---------- gasto ----------
+  const near = (a, b) => ok(Math.abs(a - b) < 1e-9, `esperado ${b}, veio ${a}`);
+  const after = (...ev) => ev.reduce(C.reduceEvent, C.initialResult());
+  const begun = { type: 'message_start', message: { model: 'claude-opus-5-6', usage: { input_tokens: 1000, cache_creation_input_tokens: 100000, cache_read_input_tokens: 0, output_tokens: 1 } } };
+  await test('calcula o custo na Anthropic: entrada, cache gravado, cache lido e saída', () => {
+    near(C.costOf('claude-opus-5-6', after(begun, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1000 } })), 0.004 + 0.5 + 0.02);
+    near(C.costOf('claude-opus-5-6', after({ ...begun, message: { usage: { input_tokens: 1000, cache_read_input_tokens: 100000, output_tokens: 0 } } })), 0.004 + 0.02);
+    near(C.costOf('claude-sonnet-5-6', after({ type: 'message_start', message: { usage: { input_tokens: 1e6 } } })), 2);
+  });
+  await test('no Haiku, pedido longo usa o preço maior, contando o cache', () => {
+    const haiku = (read) => C.costOf('claude-haiku-5-5', after({ type: 'message_start', message: { usage: { input_tokens: 10000, cache_read_input_tokens: read, output_tokens: 0 } } }));
+    near(haiku(90000), 0.001 + 0.0009);
+    near(haiku(90001), 0.005 + 90001 * 0.05e-6);
+  });
+  await test('se outro modelo atendeu, cada tentativa entra pelo preço dela', () => {
+    const r = after(begun, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 100, iterations: [
+      { type: 'message', model: 'claude-opus-5-6', input_tokens: 1000, output_tokens: 0 },
+      { type: 'fallback_message', model: 'claude-opus-4-8', input_tokens: 1000, output_tokens: 100 }] } });
+    near(C.costOf('claude-opus-5-6', r), 0.004 + 0.005 + 0.0025);
+    near(C.costOf('claude-opus-5-6', after({ type: 'message_start', message: { model: 'claude-opus-4-8', usage: { input_tokens: 1000 } } })), 0.005);
+    near(C.costOf('claude-opus-5-6', after({ type: 'message_start', message: { model: 'modelo-novo', usage: { input_tokens: 1000 } } })), 0.004);
+  });
+  await test('calcula o custo na OpenAI, onde a entrada já inclui o cache', () => {
+    const gpt = (usage, type = 'response.completed') => C.costOf('gpt-6.3-astra', after({ type, response: { usage, incomplete_details: { reason: 'max_output_tokens' } } }));
+    near(gpt({ input_tokens: 12000, input_tokens_details: { cached_tokens: 4000, cache_write_tokens: 7000 }, output_tokens: 1000 }), 1000 * 8e-6 + 4000 * 0.4e-6 + 7000 * 10e-6 + 0.04);
+    near(gpt({ input_tokens: 272001, output_tokens: 1000 }), 272001 * 16e-6 + 0.06);
+    near(gpt({ input_tokens: 1000, output_tokens: 0 }, 'response.incomplete'), 0.008);
+  });
+  await test('pedido interrompido conta a entrada e o que já tinha chegado', () => {
+    near(C.costOf('claude-opus-5-6', after(begun, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'x'.repeat(300) } })), 0.504 + 100 * 20e-6);
+    eq(C.costOf('claude-opus-5-6', after()), 0);
+    eq(C.costOf('gpt-6.3-astra', after({ type: 'response.output_text.delta', delta: 'abc' })), 0);
+  });
+  await test('soma o gasto por dia e por modelo, e guarda só este mês e o anterior', () => {
+    let s = C.addSpend(undefined, '2026-10-31', 'a', 9);
+    s = C.addSpend(s, '2026-12-31', 'a', 1);
+    s = C.addSpend(s, '2027-01-01', 'a', 0.25);
+    s = C.addSpend(s, '2027-01-01', 'a', 0.25);
+    s = C.addSpend(s, '2027-01-02', 'b', 2);
+    eq(Object.keys(s), ['2026-12-31', '2027-01-01', '2027-01-02']);
+    eq(C.sumSpend(s, '2027-01-01'), { usd: 0.5, count: 2, models: { a: 0.5 } });
+    eq(C.sumSpend(s, '2027-01'), { usd: 2.5, count: 3, models: { a: 0.5, b: 2 } });
+    eq(C.sumSpend(s, C.monthBefore('2027-01-02')), { usd: 1, count: 1, models: { a: 1 } });
+    eq(C.sumSpend(undefined, '2027-01'), { usd: 0, count: 0, models: {} });
+    eq([C.dayOf(new Date(2027, 0, 5, 23, 59)), C.monthBefore('2027-03-31')], ['2027-01-05', '2027-02']);
+  });
+  await test('escreve valores em dólar', () => {
+    eq([0, 0.004, 0.005, 0.524, 12.3].map(C.usd), ['US$ 0,00', 'menos de US$ 0,01', 'US$ 0,01', 'US$ 0,52', 'US$ 12,30']);
+  });
+  await test('estima quanto o contexto custa no primeiro pedido e nos seguintes', () => {
+    const c = C.contextCost('claude-opus-5-6', 300000);
+    near(c.first, 0.5); near(c.next, 0.02);
+    near(C.contextCost('gpt-6-luna', 300000).first, 0.0125);
+  });
+  await test('só atualiza o contexto quando o cache já expirou', () => {
+    const min = 60000, now = 100 * min, go = (updated, asked, model = 'claude-opus-5-6') => C.shouldRefresh({ now, updated: now - updated * min, asked: asked === null ? 0 : now - asked * min, model });
+    eq([go(60, null), go(60, 6), go(60, 4), go(4, null)], [true, true, false, false]);
+    eq([go(60, 20, 'gpt-6.3-astra'), go(60, 31, 'gpt-6.3-astra')], [false, true]);
+  });
+
   document.getElementById('out').textContent = results.map(r => `${r.ok ? 'ok  ' : 'FALHA'} ${r.name}${r.error ? ' — ' + r.error : ''}`).join('\n');
   await fetch('/results', { method: 'POST', body: JSON.stringify(results) });
 })();

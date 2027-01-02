@@ -20,7 +20,7 @@
   button { font: inherit; font-weight: 600; margin-top: 26px; padding: 8px 18px; border: 0; border-radius: 6px; background: #267c51; color: #fff; cursor: pointer; }
   :focus-visible { outline: 2px solid #45b97c; outline-offset: 2px; }
   #saved { margin-left: 12px; }
-  #about { margin-top: 36px; padding-top: 8px; border-top: 1px solid var(--line); }
+  #about, #spend { margin-top: 36px; padding-top: 8px; border-top: 1px solid var(--line); }
   h2 { font-size: 17px; margin: 16px 0 8px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0 0 14px; font-size: 14px; }
   dl div { display: contents; }
@@ -34,7 +34,7 @@
   <fieldset>
     <legend>O que é enviado para fora do seu computador</legend>
     <ul>
-      <li><b>Para a empresa do modelo que você escolher (Anthropic ou OpenAI), com a sua chave:</b> o texto que você traduz, revisa ou altera, os comandos, os trechos do documento perto do cursor, o preâmbulo do LaTeX nos comandos, os nomes das figuras usadas, os arquivos de contexto marcados e o glossário.</li>
+      <li><b>Para a empresa do modelo que você escolher (Anthropic ou OpenAI), com a sua chave:</b> o texto que você traduz, revisa ou altera, os comandos, os trechos do documento perto do cursor, o preâmbulo do LaTeX nos comandos, os nomes das figuras usadas, os arquivos de contexto marcados, o glossário e as suas instruções para o projeto. Nos pedidos de citação, também autores, títulos, anos e chaves das referências do projeto; a janela avisa na primeira vez.</li>
       <li><b>Para o serviço de voz do navegador, só se você usar o ditado:</b> o áudio do microfone (Google no Chrome, Microsoft no Edge).</li>
     </ul>
     <p>O autor da extensão não recebe nada. Detalhes na <a href="https://github.com/reneveloso/tradutor-overleaf/blob/main/PRIVACIDADE.md" target="_blank" rel="noreferrer">política de privacidade</a>.</p>
@@ -77,6 +77,11 @@
   <button>Salvar</button><span id="saved" role="status"></span>
 </form>
 <p style="margin-top:28px">Os atalhos Alt+T, Alt+R, Alt+V e Alt+C podem ser trocados em chrome://extensions/shortcuts.</p>
+<section id="spend">
+  <h2>Gasto estimado</h2>
+  <dl id="spendRows"></dl>
+  <p>Calculado neste navegador pelo consumo que a API informa e pelos preços de tabela de janeiro de 2027. Pedidos interrompidos entram só em parte. O valor cobrado é o que aparece na sua conta da Anthropic ou da OpenAI.</p>
+</section>
 <section id="about">
   <h2>Sobre</h2>
   <dl>

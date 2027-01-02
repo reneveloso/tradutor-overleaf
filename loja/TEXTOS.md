@@ -26,19 +26,21 @@ Escreva em português e insira em inglês no seu artigo, sem sair do editor.
 O Traduleaf abre uma pequena janela sobre o Overleaf. Você escreve em português, confere a tradução e aperta Enter: o texto entra no ponto do cursor. Acabou o vai e vem entre bloco de notas, tradutor e editor.
 
 O QUE ELE FAZ
-• Traduz o que você escreve, ou um trecho já selecionado, guardando o original como comentário se você quiser
+• Traduz o que você escreve, ou um trecho já selecionado, do português para o inglês ou o contrário, guardando o original como comentário se você quiser
+• Mostra outra versão da tradução quando a primeira não agrada
 • Revisa trechos em português ou inglês, com sugestões e motivos para aceitar uma a uma
 • Cria LaTeX a partir de um pedido, como "/latex tabela com método, erro e tempo"
 • Atende comandos no próprio texto: escreva "%[pt-en] sua frase" num comentário, aperte Enter, e a tradução entra abaixo; "%[en-pt]" faz o inverso
-• Altera o trecho selecionado e destaca o que mudou
+• Altera o trecho selecionado e destaca o que mudou; encurtar e deixar mais formal estão a um clique
+• Cita as referências do seu .bib a partir do autor, do ano ou do assunto
 • Aceita ditado, de texto e de comandos
-• Usa outros arquivos do projeto e um glossário para manter os termos consistentes
+• Segue as suas instruções para cada projeto, como "inglês britânico", e usa outros arquivos e um glossário para manter os termos consistentes
 
 VOCÊ NO CONTROLE
 Na janela, por padrão, nada entra no documento antes da sua conferência. Os comandos escritos no próprio texto inserem o resultado logo abaixo. Se preferir, o modo direto insere cada frase assim que você a termina.
 
 O QUE É PRECISO
-• Uma chave de API sua, da Anthropic ou da OpenAI. O uso da API é pago e cobrado na sua conta
+• Uma chave de API sua, da Anthropic ou da OpenAI. O uso da API é pago e cobrado na sua conta; a janela mostra uma estimativa do gasto do dia
 • Um projeto aberto no Overleaf, no editor de código (Code Editor)
 
 PRIVACIDADE
@@ -68,7 +70,7 @@ Ajudar a escrever artigos em LaTeX no Overleaf com IA: traduzir entre português
 **Justificativa de `storage`:**
 
 ```
-Guarda neste navegador as chaves de API do usuário, as autorizações de envio, as preferências e, por projeto, o glossário e os arquivos de contexto escolhidos.
+Guarda neste navegador as chaves de API do usuário, as autorizações de envio, as preferências o gasto estimado e, por projeto, o nome, o glossário, as instruções e os arquivos de contexto escolhidos.
 ```
 
 **Justificativa do acesso a sites (host permission):**
@@ -76,7 +78,7 @@ Guarda neste navegador as chaves de API do usuário, as autorizações de envio,
 ```
 https://api.anthropic.com: envia à API da Anthropic, com a chave do próprio usuário, os textos que ele pede para traduzir, revisar ou alterar.
 https://api.openai.com (opcional, pedida só a quem salva uma chave da OpenAI): envia à API da OpenAI os mesmos textos, com a chave do próprio usuário, se ele escolher um modelo dela.
-https://*.overleaf.com/project/*: mostra a janela da extensão na página do projeto, lê a seleção e os trechos perto do cursor, lista figuras, carrega os arquivos de contexto que o usuário pede e insere o texto no editor.
+https://*.overleaf.com/project/*: mostra a janela da extensão na página do projeto, lê a seleção e os trechos perto do cursor, lista figuras, lê o preâmbulo e as referências do projeto nos comandos que precisam deles, carrega os arquivos de contexto que o usuário pede e insere o texto no editor.
 ```
 
 **Remote code:** No, I am not using remote code.

@@ -4,6 +4,8 @@
   let current = null;
   // Frases inseridas pelo modo direto: id -> { from, to, text }. As posições acompanham as edições do documento.
   const links = new Map();
+  // Onde estava o cursor antes de a revisão mostrar uma sugestão no texto.
+  let bookmark = null, revealing = false;
   const intact = (l) => current.state.doc.sliceString(l.from, l.to).trim() === l.text.trim();
 
   // ---------- comandos dentro do texto ----------
@@ -53,6 +55,7 @@
       current = view;
       links.clear(); // outro arquivo foi aberto: as posições antigas não valem mais
       inlines.clear();
+      bookmark = null;
       return {
         update(update) {
           const { docChanged, selectionSet, changes, state } = update;
@@ -60,7 +63,9 @@
             const { from, to } = state.selection.main;
             document.dispatchEvent(new CustomEvent('pten:selection', { detail: String(to - from) }));
           }
+          if (selectionSet && !revealing) bookmark = null; // a pessoa já foi para outro lugar
           if (!docChanged) return;
+          if (bookmark) bookmark = { anchor: changes.mapPos(bookmark.anchor), head: changes.mapPos(bookmark.head) };
           for (const [id, l] of links) {
             l.from = changes.mapPos(l.from, 1);
             l.to = changes.mapPos(l.to, -1);
@@ -73,6 +78,7 @@
     }));
   });
 
+  const EDGE = /^\s*(?:$|%|\\(?:documentclass|usepackage|begin|end|(?:sub)*section|chapter|part|label|caption|centering|includegraphics|maketitle|title|author|date|input|include|bibliography\w*|printbibliography)(?![a-z]))/i;
   const ops = {
     // near: lê em volta de uma frase já inserida, em vez do cursor.
     read({ nearby, near, preamble }) {
@@ -110,6 +116,18 @@
       links.set(id, { from, to, text: current.state.doc.sliceString(from, to) });
       return { ok: true };
     },
+    // Marca o parágrafo do cursor, sem selecioná-lo: linhas seguidas de texto, sem comentários nem comandos de estrutura.
+    paragraph({ id }) {
+      const { doc, selection } = current.state;
+      let first = doc.lineAt(selection.main.head), last = first;
+      if (!first.text.trim()) return { error: 'empty' };
+      if (!EDGE.test(first.text)) {
+        while (first.number > 1 && !EDGE.test(doc.line(first.number - 1).text)) first = doc.line(first.number - 1);
+        while (last.number < doc.lines && !EDGE.test(doc.line(last.number + 1).text)) last = doc.line(last.number + 1);
+      }
+      links.set(id, { from: first.from, to: last.to, text: doc.sliceString(first.from, last.to) });
+      return { ok: true };
+    },
     // Marca partes de um trecho ancorado: items são { id, start, end } dentro dele.
     track({ anchor, items }) {
       const a = links.get(anchor);
@@ -122,7 +140,16 @@
     reveal({ id }) {
       const l = links.get(id);
       if (!l) return { error: 'missing' };
-      current.dispatch({ selection: { anchor: l.from, head: l.to }, scrollIntoView: true });
+      const { anchor, head } = current.state.selection.main;
+      bookmark ||= { anchor, head };
+      revealing = true;
+      try { current.dispatch({ selection: { anchor: l.from, head: l.to }, scrollIntoView: true }); } finally { revealing = false; }
+      return { ok: true };
+    },
+    back() {
+      const selection = bookmark;
+      bookmark = null;
+      if (selection) current.dispatch({ selection });
       return { ok: true };
     },
     // Escreve o resultado de um comando do texto abaixo do comentário, ou no lugar do resultado anterior.
