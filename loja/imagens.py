@@ -90,6 +90,8 @@ def shots(c, ext):
     for pt, en in (("erro quadrático médio", "mean squared error"), ("conjunto de teste", "test set")):
         p.js(f"{el('pt')}.value={json.dumps(pt)}; {el('en')}.value={json.dumps(en)}; {el('termForm')}.requestSubmit()")
         p.until(f"{el('terms')}.textContent.includes({json.dumps(en)})", "termo")
+    # A janela mais alta, como se a pessoa a esticasse, para a tela caber inteira.
+    p.js(f"Object.assign({el('panel')}.style, {{top: '50px', height: '530px'}}); {el('files')}.scrollIntoView({{block: 'center'}}); document.activeElement.blur()")
     snap("5-contexto")
 
     html = f"""<meta charset=utf-8><style>body{{margin:0;height:280px;background:#174a35;color:#e9f5ee;font-family:'Segoe UI';display:grid;place-content:center;gap:14px;text-align:center}}
