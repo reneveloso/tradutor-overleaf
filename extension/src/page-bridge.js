@@ -1,6 +1,11 @@
 // Roda dentro da página do Overleaf. Guarda o editor aberto e atende pedidos de leitura e inserção do painel.
 // Usa o gancho que o próprio Overleaf oferece a extensões (UNSTABLE_editor:extensions).
 (() => {
+  // No Firefox, recarregar a extensão a põe de novo nas páginas abertas; vale a ligação que já existe, que conhece o editor.
+  const LINKED = Symbol.for('traduleaf');
+  if (window[LINKED]) return;
+  window[LINKED] = true;
+
   let current = null;
   // Frases inseridas pelo modo direto: id -> { from, to, text }. As posições acompanham as edições do documento.
   const links = new Map();

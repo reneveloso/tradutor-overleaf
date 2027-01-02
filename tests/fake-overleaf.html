@@ -9,7 +9,7 @@ import { EditorState } from 'https://esm.sh/@codemirror/state@6';
 const extensions = [];
 window.dispatchEvent(new CustomEvent('UNSTABLE_editor:extensions', { detail: { CodeMirror: { EditorView, ViewPlugin }, extensions } }));
 window.hooked = extensions.length;
-window.EditorState = EditorState; window.pluginExtensions = extensions;
+window.EditorState = EditorState; window.CM = { EditorView, ViewPlugin }; window.pluginExtensions = extensions;
 window.view = new EditorView({
   parent: document.getElementById('ed'),
   state: EditorState.create({ doc: '\\section{Results}\nThe error was measured.\n\nTexto já em português.\n', extensions: [basicSetup, EditorView.lineWrapping, extensions] }),

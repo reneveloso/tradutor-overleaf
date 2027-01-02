@@ -1,4 +1,4 @@
-"""Gera o pacote da loja: python loja/empacotar.py"""
+"""Gera o pacote das lojas, o mesmo para Chrome, Edge e Firefox: python loja/empacotar.py"""
 import json, zipfile
 from pathlib import Path
 
@@ -12,7 +12,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         if f.is_file(): z.write(f, f.relative_to(EXT).as_posix())
     z.write(ROOT / "LICENSE", "LICENSE")
 
-used = [manifest["background"]["service_worker"], manifest["options_ui"]["page"], *manifest["icons"].values(),
+used = [manifest["background"]["service_worker"], *manifest["background"]["scripts"], manifest["options_ui"]["page"], *manifest["icons"].values(),
         *manifest["action"]["default_icon"].values(), *(j for c in manifest["content_scripts"] for j in c["js"])]
 with zipfile.ZipFile(out) as z:
     names = set(z.namelist())

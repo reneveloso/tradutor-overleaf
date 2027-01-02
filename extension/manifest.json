@@ -2,12 +2,19 @@
   "manifest_version": 3,
   "name": "Traduleaf: Tradutor e Revisor LaTeX para Overleaf",
   "short_name": "Traduleaf",
-  "version": "0.15.0",
+  "version": "0.16.1",
   "description": "Escreva em português e insira em inglês no Overleaf, com conferência, contexto do projeto e glossário.",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "140",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "traduleaf@reneveloso.github.io",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["websiteContent", "authenticationInfo"] }
+    }
+  },
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "Abrir o Traduleaf", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
-  "background": { "service_worker": "src/background.js" },
+  "background": { "service_worker": "src/background.js", "scripts": ["src/core.js", "src/background.js"] },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "permissions": ["storage"],
   "host_permissions": ["https://api.anthropic.com/*"],

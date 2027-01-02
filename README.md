@@ -1,6 +1,6 @@
 # Traduleaf: Tradutor e Revisor LaTeX para Overleaf
 
-Extensão para Chrome e Edge. Você escreve em português numa janelinha sobre o Overleaf, confere a tradução e ela entra no ponto do cursor.
+Extensão para Chrome, Edge e Firefox. Você escreve em português numa janelinha sobre o Overleaf, confere a tradução e ela entra no ponto do cursor.
 
 ## Instalar
 
@@ -16,6 +16,22 @@ A loja analisa cada atualização, então a versão de lá pode estar um pouco a
 2. Abra `chrome://extensions` (ou `edge://extensions`) e ligue o **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e escolha a pasta `extension`.
 4. Siga os passos 2 e 3 acima. Se também tiver a versão da loja, deixe só uma das duas ativada.
+
+Precisa do Chrome ou Edge 140, ou mais novo.
+
+### Experimentar no Firefox
+
+A extensão ainda não está na loja da Mozilla, então por enquanto a instalação é temporária: ela sai quando você fecha o Firefox. Precisa do Firefox 140 ou mais novo, no computador.
+
+1. Baixe o projeto em **Code → Download ZIP** e extraia.
+2. Abra `about:debugging`, clique em **Este Firefox** e em **Carregar extensão temporária…**.
+3. Escolha o arquivo `manifest.json` da pasta `extension`.
+4. Na página de opções que se abre, informe a chave e autorize o envio, como acima. Depois recarregue as páginas do Overleaf que já estavam abertas, e repita isso sempre que carregar a extensão de novo.
+
+O que muda no Firefox:
+
+- O ditado precisa do Firefox 160 ou mais novo. No primeiro uso, ele pede para baixar o reconhecimento de voz, de uns 800 MB, e depois transcreve tudo no seu computador.
+- `Alt+T`, `Alt+R`, `Alt+V` e `Alt+C` valem com o cursor na página do Overleaf. Para trocá-los, use **Opções → Trocar os atalhos**.
 
 Cada pessoa usa a própria chave, e o uso é cobrado na conta dela. O projeto não tem servidor.
 
@@ -102,7 +118,7 @@ Cada sugestão mostra o trecho, a proposta e o motivo, e diz se é correção ou
 
 ### Ditado
 
-Na primeira vez, o navegador pede acesso ao microfone para o Overleaf. Ao ditar texto, uma pausa de cerca de um segundo e meio já inicia a tradução, e a extensão continua ouvindo: se você voltar a falar, ela se atualiza. Ao ditar um comando, aperte `Enter` para encerrar. O reconhecimento não coloca pontuação: a IA faz isso ao traduzir. Você também pode dizer "vírgula", "ponto final" ou "novo parágrafo". O que é ditado sempre passa pela conferência, mesmo no modo direto.
+Na primeira vez, o navegador pede acesso ao microfone para o Overleaf, e o Firefox pede também para baixar o reconhecimento de voz. Ao ditar texto, uma pausa de cerca de um segundo e meio já inicia a tradução, e a extensão continua ouvindo: se você voltar a falar, ela se atualiza. Ao ditar um comando, aperte `Enter` para encerrar. O reconhecimento não coloca pontuação: a IA faz isso ao traduzir. Você também pode dizer "vírgula", "ponto final" ou "novo parágrafo". O que é ditado sempre passa pela conferência, mesmo no modo direto.
 
 ### Contexto, instruções e glossário
 
@@ -123,7 +139,7 @@ Nada é enviado antes de você autorizar em Opções. Veja a [política de priva
 - O texto traduzido, os trechos perto do cursor, os arquivos marcados, o glossário e as instruções do projeto vão direto do navegador para a API da empresa do modelo escolhido, Anthropic ou OpenAI. A extensão não usa outro servidor.
 - O Claude Opus 5.6, modelo padrão, exige que a Anthropic retenha os dados por 30 dias. Considere isso para textos sigilosos.
 - À OpenAI, a extensão pede que as respostas não sejam armazenadas. Mesmo assim, por padrão, ela pode guardar registros por até 30 dias para monitorar abuso.
-- No ditado, o áudio vai para o serviço de voz do navegador: Google no Chrome, Microsoft no Edge.
+- No ditado, o áudio vai para o serviço de voz do navegador: Google no Chrome, Microsoft no Edge. No Firefox, ele não sai do seu computador.
 - As chaves ficam no armazenamento da extensão, sem criptografia, fora do alcance da página do Overleaf.
 - Cada pausa na digitação pode gerar um pedido pago, só com as frases que mudaram. O contexto usa cache, então as frases seguintes, com poucos minutos de intervalo, custam bem menos que a primeira.
 
@@ -137,7 +153,7 @@ A conta é feita no seu navegador, com o consumo que a API informa em cada respo
 
 - A ligação com o editor usa um gancho que o Overleaf oferece a extensões, mas sem garantia de estabilidade. Se ele mudar, `extension/src/page-bridge.js` é o arquivo a ajustar.
 - O contexto aceita até 300 mil caracteres. O que não couber é listado na janela, nunca cortado em silêncio.
-- O ditado depende do reconhecimento de voz do navegador e de internet.
+- O ditado depende do reconhecimento de voz do navegador e, no Chrome e no Edge, de internet.
 
 ## Autor e licença
 
@@ -155,6 +171,9 @@ python tests/e2e.py    # extensão num Chrome descartável, com Overleaf e API s
 python tests/e2e_fluidez.py    # atalhos, retradução parcial, histórico e revisão pelo teclado
 python tests/e2e_recursos.py   # dois sentidos, outra versão, citações, instruções e glossário
 python tests/e2e_custo.py      # gasto estimado e atualização do contexto
+python tests/e2e_firefox.py    # o que só existe no Firefox: atalhos, ditado local e permissões
 ```
 
-Precisam de Python e Chrome ou Edge no Windows. Os quatro últimos usam também o `openssl` do Git e internet.
+Os quatro do meio também rodam no Firefox, com `--firefox`. Todos usam um navegador descartável, sem tocar no seu perfil.
+
+Precisam de Python e Chrome ou Edge no Windows, e do Firefox para os testes dele. Todos, menos o primeiro, usam também o `openssl` do Git e internet.

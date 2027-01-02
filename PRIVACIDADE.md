@@ -1,6 +1,6 @@
 # Política de privacidade
 
-**Traduleaf: Tradutor e Revisor LaTeX para Overleaf** · Atualizada em 1º de janeiro de 2027
+**Traduleaf: Tradutor e Revisor LaTeX para Overleaf** · Atualizada em 2 de janeiro de 2027
 
 A extensão traduz, revisa e altera textos do Overleaf com inteligência artificial. O autor não tem servidor e **não recebe, não coleta e não vende nenhum dado seu**. Não há anúncios, estatísticas de uso nem rastreamento.
 
@@ -18,7 +18,7 @@ A **empresa escolhida** é a do modelo que você seleciona em Opções: Anthropi
 | Autores, títulos, anos e chaves das referências dos arquivos `.bib` do projeto, até 150 por pedido | API da empresa escolhida | Só quando você pede uma citação. Na primeira vez com cada empresa, a janela avisa e espera a sua confirmação |
 | Arquivos de contexto marcados, glossário e instruções do projeto | API da empresa escolhida | Junto com os pedidos, se você os adicionou |
 | Chave de API | Só a empresa que a emitiu | Em cada pedido a ela, para identificar a sua conta |
-| Áudio do microfone | Serviço de voz do navegador: Google no Chrome, Microsoft no Edge | Só durante o ditado, que você inicia. A extensão recebe apenas o texto e não grava o áudio |
+| Áudio do microfone | Serviço de voz do navegador: Google no Chrome, Microsoft no Edge. No Firefox, a fala é transcrita no próprio computador | Só durante o ditado, que você inicia. A extensão recebe apenas o texto e não grava o áudio |
 
 As conexões com as duas APIs usam HTTPS. O acesso à da OpenAI é uma permissão opcional, que o navegador só pede quando você salva uma chave dela com a autorização marcada. Para listar figuras, carregar arquivos de contexto e consultar o preâmbulo principal e as referências, a extensão também lê seus projetos no próprio Overleaf, com a sessão que você já tem aberta.
 

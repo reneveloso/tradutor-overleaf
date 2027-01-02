@@ -70,7 +70,7 @@ Ajudar a escrever artigos em LaTeX no Overleaf com IA: traduzir entre português
 **Justificativa de `storage`:**
 
 ```
-Guarda neste navegador as chaves de API do usuário, as autorizações de envio, as preferências o gasto estimado e, por projeto, o nome, o glossário, as instruções e os arquivos de contexto escolhidos.
+Guarda neste navegador as chaves de API do usuário, as autorizações de envio, as preferências, o gasto estimado e, por projeto, o nome, o glossário, as instruções e os arquivos de contexto escolhidos.
 ```
 
 **Justificativa do acesso a sites (host permission):**

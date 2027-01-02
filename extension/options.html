@@ -35,7 +35,7 @@
     <legend>O que é enviado para fora do seu computador</legend>
     <ul>
       <li><b>Para a empresa do modelo que você escolher (Anthropic ou OpenAI), com a sua chave:</b> o texto que você traduz, revisa ou altera, os comandos, os trechos do documento perto do cursor, o preâmbulo do LaTeX nos comandos, os nomes das figuras usadas, os arquivos de contexto marcados, o glossário e as suas instruções para o projeto. Nos pedidos de citação, também autores, títulos, anos e chaves das referências do projeto; a janela avisa na primeira vez.</li>
-      <li><b>Para o serviço de voz do navegador, só se você usar o ditado:</b> o áudio do microfone (Google no Chrome, Microsoft no Edge).</li>
+      <li><b>Para o serviço de voz do navegador, só se você usar o ditado:</b> o áudio do microfone (Google no Chrome, Microsoft no Edge). No Firefox, a fala é transcrita no próprio computador.</li>
     </ul>
     <p>O autor da extensão não recebe nada. Detalhes na <a href="https://github.com/reneveloso/tradutor-overleaf/blob/main/PRIVACIDADE.md" target="_blank" rel="noreferrer">política de privacidade</a>.</p>
     <label class="check"><input id="consent" type="checkbox"> Entendi e autorizo o envio à Anthropic</label>
@@ -76,7 +76,7 @@
 
   <button>Salvar</button><span id="saved" role="status"></span>
 </form>
-<p style="margin-top:28px">Os atalhos Alt+T, Alt+R, Alt+V e Alt+C podem ser trocados em chrome://extensions/shortcuts.</p>
+<p id="shortcuts" style="margin-top:28px">Os atalhos Alt+T, Alt+R, Alt+V e Alt+C podem ser trocados em chrome://extensions/shortcuts.</p>
 <section id="spend">
   <h2>Gasto estimado</h2>
   <dl id="spendRows"></dl>

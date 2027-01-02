@@ -1,9 +1,9 @@
 // Única parte da extensão que conhece a chave de API e que fala com a Anthropic ou a OpenAI.
-importScripts('core.js');
+if (globalThis.importScripts) importScripts('core.js'); // no Firefox, o manifesto já carrega core.js antes
 const { PTEN } = globalThis;
 
-// Impede que os scripts injetados na página leiam o armazenamento (e a chave) diretamente.
-chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+// Impede que os scripts injetados na página leiam o armazenamento (e a chave) diretamente. O Firefox ainda não oferece isso.
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 const DEFAULTS = { model: 'claude-opus-5-6', effort: 'low', opacity: PTEN.OPACITY, direct: false, keepOriginal: true, citeOk: '', box: null };
 const PROJECT = { source: null, updated: null, name: '', instructions: '', files: [], glossary: [] };
@@ -51,6 +51,11 @@ const handlers = {
       .map(([k, v]) => ({ id: k.slice(8), name: v.name || '', glossary: v.glossary }));
   },
   async openOptions() { await chrome.runtime.openOptionsPage(); },
+  // Atalhos do tipo Alt+letra, como estão configurados: { T: 'toggle' }.
+  async keys() {
+    const simple = (await chrome.commands.getAll()).filter((c) => /^Alt\+[A-Z]$/.test(c.shortcut));
+    return Object.fromEntries(simple.map((c) => [c.shortcut.slice(4), COMMANDS[c.name]]));
+  },
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {

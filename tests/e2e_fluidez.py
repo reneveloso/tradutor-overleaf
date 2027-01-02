@@ -1,10 +1,10 @@
 """Atalhos, retradução parcial, histórico e revisão pelo teclado: python tests/e2e_fluidez.py [pasta_para_capturas]
-Ao mesmo tempo, num segundo Chrome, confere que uma revisão demorada chega ao fim."""
+Ao mesmo tempo, num segundo navegador, confere que uma revisão demorada chega ao fim."""
 import json, subprocess, sys, time
 import e2e
 from e2e import DOC, PID, ROOTJS, api_requests, el
 
-SLOW = 36  # s; o Chrome desliga o service worker depois de 30 s parado
+SLOW = 36  # s; os navegadores desligam a extensão depois de 30 s parada
 
 
 def check(name, cond, detail=""):
@@ -36,7 +36,7 @@ class Slow(e2e.Handler):
 
 def slow(c, ext):
     opt, p = start(c, ext)
-    c.call("Target.closeTarget", targetId=c.call("Target.getTargetInfo", opt.s)["targetInfo"]["targetId"])
+    opt.close()
     p.js(el("launcher") + ".click()"); p.until("!" + el("panel") + ".hidden", "painel aberto")
     p.js("view.dispatch({selection: {anchor: view.state.doc.line(2).from, head: view.state.doc.line(2).to}})")
     p.until("!" + el("reviewSelection") + ".hidden", "botão de revisar"); p.js(el("reviewSelection") + ".click()")
@@ -152,7 +152,7 @@ if __name__ == "__main__":
         e2e.run(Slow, slow)
     else:
         if e2e.SHOTS: e2e.SHOTS.mkdir(parents=True, exist_ok=True)
-        other = subprocess.Popen([sys.executable, __file__, "lento"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        other = subprocess.Popen([sys.executable, __file__, "lento", *(["--firefox"] if e2e.FIREFOX else [])], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         try: e2e.run(e2e.Handler, scenario)
         finally: print(other.communicate()[0].decode("utf-8", "replace").strip())
         sys.exit(other.returncode)

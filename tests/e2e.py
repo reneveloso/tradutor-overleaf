@@ -1,14 +1,18 @@
-"""Teste de ponta a ponta: python tests/e2e.py [pasta_para_capturas]
-Carrega a extensão num Chrome descartável. overleaf.com, api.anthropic.com e api.openai.com apontam para um servidor local falso.
+"""Teste de ponta a ponta: python tests/e2e.py [--firefox] [pasta_para_capturas]
+Carrega a extensão num Chrome, ou Firefox, descartável. overleaf.com, api.anthropic.com e api.openai.com apontam para um servidor local falso.
 Precisa de internet só para baixar o CodeMirror da página falsa."""
 import base64, http.server, json, msvcrt, os, shutil, ssl, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from run import ROOT, find_browser, project_zip
+import firefox
 
 PID, OTHER = "0123456789abcdef01234567", "aaaaaaaaaaaaaaaaaaaaaaaa"
 api_requests = []
+FIREFOX = "--firefox" in sys.argv
+if FIREFOX: sys.argv.remove("--firefox")
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+HOSTS = ("www.overleaf.com", "api.anthropic.com", "api.openai.com")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -98,7 +102,7 @@ class Chrome:
         child = [msvcrt.get_osfhandle(r1), msvcrt.get_osfhandle(w2)]
         for h in child: os.set_handle_inheritable(h, True)
         si = subprocess.STARTUPINFO(lpAttributeList={"handle_list": child})
-        rules = ",".join(f"MAP {h}:443 127.0.0.1:{port}" for h in ("www.overleaf.com", "api.anthropic.com", "api.openai.com"))
+        rules = ",".join(f"MAP {h}:443 127.0.0.1:{port}" for h in HOSTS)
         self.proc = subprocess.Popen([find_browser(), "--headless=new", "--no-first-run", f"--user-data-dir={profile}",
             "--remote-debugging-pipe", f"--remote-debugging-io-pipes={child[0]},{child[1]}", "--enable-unsafe-extension-debugging",
             "--ignore-certificate-errors", f"--host-resolver-rules={rules}", "--window-size=1200,760", "about:blank"],
@@ -145,6 +149,10 @@ class Chrome:
         self.call("Runtime.enable", s)
         return Page(self, s)
 
+    def install(self, path): return self.call("Extensions.loadUnpacked", path=path)["id"]
+
+    def close(self): self.proc.terminate(); self.proc.wait()
+
 
 class Page:
     def __init__(self, c, s): self.c, self.s = c, s
@@ -167,16 +175,28 @@ class Page:
 
     def type(self, text): self.c.call("Input.insertText", self.s, text=text)
 
-    def key(self, key, code, vk, text=None):
+    def key(self, key, code, vk, text=None, modifiers=0):
         extra = {"text": text} if text else {}
-        self.c.call("Input.dispatchKeyEvent", self.s, type="keyDown", key=key, code=code, windowsVirtualKeyCode=vk, **extra)
+        self.c.call("Input.dispatchKeyEvent", self.s, type="keyDown", key=key, code=code, windowsVirtualKeyCode=vk, modifiers=modifiers, **extra)
         self.c.call("Input.dispatchKeyEvent", self.s, type="keyUp", key=key, code=code, windowsVirtualKeyCode=vk)
 
     def enter(self): self.key("Enter", "Enter", 13, "\r")
 
+    def gesture(self, expr):
+        """Roda expr como se viesse de um clique da pessoa."""
+        self.c.call("Runtime.evaluate", self.s, userGesture=True, expression=expr)
+
+    def reload(self): self.c.call("Page.reload", self.s)
+
+    def close(self): self.c.call("Target.closeTarget", targetId=self.c.call("Target.getTargetInfo", self.s)["targetInfo"]["targetId"])
+
+    def png(self): return base64.b64decode(self.c.call("Page.captureScreenshot", self.s, format="png")["data"])
+
     def shot(self, name):
-        if SHOTS:
-            (SHOTS / f"{name}.png").write_bytes(base64.b64decode(self.c.call("Page.captureScreenshot", self.s, format="png")["data"]))
+        if SHOTS: (SHOTS / f"{name}.png").write_bytes(self.png())
+
+
+firefox.Page.shot = Page.shot
 
 
 ROOTJS = "document.querySelector('pten-panel').shadowRoot"
@@ -185,7 +205,7 @@ DOC = "view.state.doc.toString()"
 
 
 FAKE_MIC = """globalThis.webkitSpeechRecognition = globalThis.SpeechRecognition = class {
-  start() { globalThis.mic = this; }
+  start() { globalThis.mic = this; setTimeout(() => this.onstart?.(), 20); }
   stop() { setTimeout(() => this.onend(), 20); }
   abort() { this.aborted = true; setTimeout(() => this.onend(), 20); }
 }; 1"""
@@ -302,7 +322,7 @@ def scenario(c, ext):
     opt.js(toggle); p.until(el("panel") + ".hidden", "segundo atalho fecha")
     p.until(el("launcher") + ".textContent === 'Traduzir seleção'", "botão flutuante reconhece a seleção")
     check("com a janela fechada, o botão flutuante oferece traduzir a seleção", True)
-    p.js(el("launcher") + ".click()"); p.js(el("clear") + ".click()")
+    p.js(el("launcher") + ".click()"); p.until("!" + el("panel") + ".hidden", "janela aberta"); p.js(el("clear") + ".click()")
     p.js("view.dispatch({selection:{anchor:0}})"); p.until(el("useSelection") + ".hidden", "botão some")
 
     p.js("view.dispatch({selection:{anchor: view.state.doc.length}})")
@@ -375,7 +395,7 @@ def scenario(c, ext):
     p.until(el("status") + ".textContent.includes('não mudou')", "sem mudança")
     check("se a IA não muda nada, avisa e não deixa trocar", p.js(el("insert") + ".disabled") is True)
     p.js(el("clear") + ".click()"); d0 = p.js(DOC)
-    select("[ht]"); p.type("/x"); p.enter(); p.until(el("status") + ".textContent.includes('não mudou')", "sem mudança")
+    select("[ht]"); time.sleep(.3); p.type("/x"); p.enter(); p.until(el("status") + ".textContent.includes('não mudou')", "sem mudança")
     p.js(el("clear") + ".click()")
     p.js(f"{{const i={DOC}.lastIndexOf('\\n\\\\begin{{table}}[ht]'); view.dispatch({{changes:{{from:i, to:view.state.doc.length}}}})}}")
 
@@ -414,7 +434,7 @@ def scenario(c, ext):
     p.js(f"{{const i={DOC}.indexOf('\\nThis was'); view.dispatch({{changes:{{from:i, to:view.state.doc.length}}, selection:{{anchor:i}}}})}}")
     p.js(el("input") + ".focus()")
 
-    check("o Chrome oferece reconhecimento de voz à extensão nesta página", p.js("typeof webkitSpeechRecognition", True) == "function")
+    check("o navegador oferece reconhecimento de voz à extensão nesta página", p.js("typeof webkitSpeechRecognition", True) == "function")
     keys = opt.js("chrome.commands.getAll().then(cs => cs.map(c => c.shortcut).sort().join())")
     check("os quatro atalhos ficam registrados", all(k in keys for k in ("Alt+T", "Alt+V", "Alt+C", "Alt+R")), keys)
     p.js(FAKE_MIC, True)
@@ -520,7 +540,7 @@ def scenario(c, ext):
     p.until(notice + ".textContent.includes('Nada foi inserido')", "comentário apagado", 5)
     check("comentário apagado durante a espera não recebe nada", p.js(DOC) == "limpo")
     fresh(""); p.type("%[pt-en] Desfaz"); p.enter(); full("%[pt-en] Desfaz\nEN[Desfaz]\n", "antes de desfazer")
-    p.c.call("Input.dispatchKeyEvent", p.s, type="keyDown", key="z", code="KeyZ", windowsVirtualKeyCode=90, modifiers=2)
+    p.key("z", "KeyZ", 90, modifiers=2)
     full("%[pt-en] Desfaz\n", "tradução desfeita")
     check("Ctrl+Z desfaz só o que foi inserido", True)
     fresh(saved); p.js(el("input") + ".focus()")
@@ -616,7 +636,7 @@ def scenario(c, ext):
     p.type("Somente leitura."); p.until(el("status") + ".textContent.includes('leitura')", "aviso de leitura")
     check("projeto somente leitura não é alterado e o texto não se perde", p.js(DOC) == "x" and p.js(el("input") + ".value") == "Somente leitura.")
 
-    p.c.call("Page.reload", p.s); time.sleep(1)
+    p.reload(); time.sleep(1)
     p.until("!!(window.view && document.querySelector('pten-panel'))", "página recarregada", 20)
     p.js(el("launcher") + ".click()")
     p.until(el("terms") + ".textContent.includes('mean squared error')", "glossário lembrado")
@@ -627,8 +647,7 @@ def scenario(c, ext):
         for k, v in fields.items():
             opt.js(f"{{ const e = document.getElementById('{k}'); " + (f"e.checked = {json.dumps(v)}" if isinstance(v, bool) else f"e.value = {json.dumps(v)}") + " }")
         # Como um clique de verdade: o Chrome só aceita o pedido de permissão nesse caso.
-        c.call("Runtime.evaluate", opt.s, userGesture=True,
-               expression="document.getElementById('saved').textContent = ''; document.getElementById('form').requestSubmit()")
+        opt.gesture("document.getElementById('saved').textContent = ''; document.getElementById('form').requestSubmit()")
         opt.until("document.getElementById('saved').textContent !== ''", "opções respondem")
         p.js("window.dispatchEvent(new Event('focus'))"); time.sleep(.3)
         return opt.js("document.getElementById('saved').textContent")
@@ -647,7 +666,7 @@ def scenario(c, ext):
     p.js(el("clear") + ".click()")
     opt.js("window.realRequest = chrome.permissions.request; chrome.permissions.request = async () => false; 1")
     msg = save(openaiConsent=True)
-    check("se o Chrome não recebe a permissão, as opções explicam", "permissão" in msg, msg)
+    check("se o navegador não recebe a permissão, as opções explicam", "permissão" in msg, msg)
     opt.js("chrome.permissions.request = window.realRequest; 1")
     msg = save(openaiKey="sk-errada")
     check("com a permissão aceita, as opções salvam", msg == "Salvo.", msg)
@@ -673,8 +692,8 @@ def scenario(c, ext):
     check("nenhum erro de JavaScript", not c.errors, c.errors)
 
 
-def run(handler, work):
-    """Abre o Chrome descartável com a extensão, contra o servidor falso, e chama work(chrome, id)."""
+def run(handler, work, optional=False, prefs={}):
+    """Abre o navegador descartável com a extensão, contra o servidor falso, e chama work(navegador, id)."""
     openssl = shutil.which("openssl") or r"C:\Program Files\Git\mingw64\bin\openssl.exe"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=teste",
@@ -684,19 +703,19 @@ def run(handler, work):
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
         srv.handle_error = lambda *a: None
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        c = Chrome(f"{tmp}/perfil", srv.server_port)
+        c = firefox.Firefox(f"{tmp}/perfil", srv.server_port, HOSTS, prefs) if FIREFOX else Chrome(f"{tmp}/perfil", srv.server_port)
         try:
-            # O pedido de permissão não aparece sem janela: na cópia de teste, o acesso opcional já vem concedido.
+            # No Chrome sem janela, o pedido de permissão não aparece: na cópia de teste, o acesso opcional já vem concedido.
             ext = Path(tmp) / "extension"; shutil.copytree(ROOT / "extension", ext)
             m = json.loads((ext / "manifest.json").read_text("utf-8"))
-            m["host_permissions"] += m.pop("optional_host_permissions")
+            if not optional: m["host_permissions"] += m.pop("optional_host_permissions")
             (ext / "manifest.json").write_text(json.dumps(m), "utf-8")
-            work(c, c.call("Extensions.loadUnpacked", path=str(ext))["id"])
+            work(c, c.install(str(ext)))
         except Exception as e:
             print(f"\nFALHA: {e}\nerros da página: {c.errors}"); sys.exitcode = 1
             raise SystemExit(1)
         finally:
-            c.proc.terminate(); c.proc.wait()
+            c.close()
 
 
 def main():

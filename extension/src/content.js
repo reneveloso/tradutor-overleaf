@@ -2,11 +2,16 @@
 (() => {
   const { PTEN } = globalThis;
   const projectId = PTEN.projectIdFrom(location.href);
-  if (!projectId || document.querySelector('pten-panel')) return;
+  const FIREFOX = chrome.runtime.getURL('').startsWith('moz-');
+  // O Firefox põe a extensão também nas páginas já abertas. Se ela foi recarregada, a janela de antes ainda está lá, mas não responde mais.
+  const old = document.querySelector('pten-panel');
+  if (!projectId || (old && (!FIREFOX || !old.dispatchEvent(new Event('pten:alive', { cancelable: true }))))) return;
+  old?.remove();
 
   const PAUSE = 800; // ms sem digitar antes de traduzir
   const SPEECH_PAUSE = 1500; // ms sem falar antes de traduzir o ditado
   const host = document.createElement('pten-panel');
+  host.addEventListener('pten:alive', (e) => e.preventDefault());
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = PTEN.PANEL_HTML;
   document.body.append(host);
@@ -58,11 +63,16 @@
   });
 
   const STALE = 'A extensão foi atualizada. Recarregue esta página.';
+  let saves = 0, saving = 0; // gravações já pedidas, e as que ainda não terminaram
   async function background(type, data = {}) {
     if (!chrome.runtime?.id) throw new Error(STALE);
-    const res = await chrome.runtime.sendMessage({ type, projectId, ...data });
-    if (res.error) throw new Error(res.error);
-    return res.data;
+    const save = type.startsWith('save');
+    if (save) { saves++; saving++; }
+    try {
+      const res = await chrome.runtime.sendMessage({ type, projectId, ...data });
+      if (res.error) throw new Error(res.error);
+      return res.data;
+    } finally { if (save) saving--; }
   }
   function askAI(name, message, on) {
     if (!chrome.runtime?.id) { on({ error: STALE }); return null; }
@@ -83,7 +93,8 @@
     $('status').classList.toggle('error', error);
   }
   function idleHint() {
-    if (voice) {
+    if (voice && !voice.on) say('Se o Firefox pedir, aceite o microfone e o download do reconhecimento de voz, feito uma vez só. A fala é transcrita no seu computador.');
+    else if (voice) {
       say(voice.isCommand ? 'Ouvindo… Enter encerra.' : ready ? 'Enter insere, ou continue falando.' : 'Ouvindo… Faça uma pausa para traduzir.');
     }
     else if (!state.hasKey) say('Abra Opções para informar a chave de API e autorizar o envio dos textos.', true);
@@ -130,7 +141,9 @@
   }
   async function refresh() {
     try {
-      state = await background('state');
+      const seen = saves, busy = saving, { prefs, project } = state, now = await background('state');
+      // Se algo mudou aqui enquanto a resposta vinha, ela já chega velha: vale o que está na janela.
+      state = busy || seen !== saves ? { ...now, prefs, project } : now;
       applyPrefs();
       renderSpend(state.spend);
       renderContext();
@@ -263,15 +276,14 @@
   // ---------- arquivos do projeto ----------
   // Lidos para o contexto e quando um comando precisa dos pacotes do arquivo principal ou das referências.
   const downloads = new Map(); // id do projeto: { at, files: promessa }
+  // Com await, e não com then: no Firefox, a promessa do fetch é da página, e um erro nosso lançado nela chega ilegível.
+  async function download(id) {
+    const res = await fetch(`/project/${id}/download/zip`, { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`O Overleaf não liberou o projeto (erro ${res.status}).`);
+    return PTEN.readZipText(await res.arrayBuffer(), (n) => /\.(tex|bib|md|txt)$/i.test(n));
+  }
   function readProject(id, maxAge = -1) {
-    if (Date.now() - (downloads.get(id)?.at || 0) > maxAge) {
-      downloads.set(id, {
-        at: Date.now(),
-        files: fetch(`/project/${id}/download/zip`, { signal: AbortSignal.timeout(30000) })
-          .then((res) => { if (!res.ok) throw new Error(`O Overleaf não liberou o projeto (erro ${res.status}).`); return res.arrayBuffer(); })
-          .then((data) => PTEN.readZipText(data, (n) => /\.(tex|bib|md|txt)$/i.test(n))),
-      });
-    }
+    if (Date.now() - (downloads.get(id)?.at || 0) > maxAge) downloads.set(id, { at: Date.now(), files: download(id) });
     return downloads.get(id).files;
   }
   const forContext = (files) => files.filter((f) => /\.(tex|md|txt)$/i.test(f.name));
@@ -640,14 +652,14 @@
     if (voice) { voice.rec.stop(); return; }
     if (!state.hasKey) { idleHint(); return; }
     const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-    if (!Recognition) { say('Este navegador não oferece reconhecimento de voz.', true); return; }
+    if (!Recognition) { say(FIREFOX ? 'O ditado precisa do Firefox 160 ou mais novo.' : 'Este navegador não oferece reconhecimento de voz.', true); return; }
     if (replacing !== null) reset();
     cancelJob();
     setReady(false);
     output.value = '';
     const isCommand = id === 'dictateCommand';
     const rec = new Recognition();
-    const mine = { id, rec, isCommand, heard: '', error: '', original: input.value, before: '', after: '' };
+    const mine = { id, rec, isCommand, heard: '', error: '', original: input.value, before: '', after: '', on: !FIREFOX };
     if (!isCommand) {
       mine.before = input.value.slice(0, input.selectionStart);
       mine.after = input.value.slice(input.selectionEnd);
@@ -672,6 +684,7 @@
       idleHint();
       timer = setTimeout(() => translateSpeech(mine), SPEECH_PAUSE);
     };
+    rec.onstart = () => { mine.on = true; if (voice === mine) idleHint(); };
     rec.onerror = (e) => { mine.error = e.error; };
     rec.onend = () => { if (voice === mine) finishVoice(mine); };
     voice = mine;
@@ -690,7 +703,7 @@
     else preview();
   }
 
-  function finishVoice({ heard, sent, error, isCommand, original }) {
+  function finishVoice({ heard, sent, error, isCommand, original, on }) {
     voice = null;
     renderVoice();
     if (sent && sent === heard && (job || ready)) { // já traduzido na pausa
@@ -699,7 +712,8 @@
     }
     if (!heard.trim()) {
       input.value = original;
-      say(VOICE_ERRORS[error] || 'Não ouvi nada. Tente de novo.', true);
+      say(VOICE_ERRORS[error] || (on ? 'Não ouvi nada. Tente de novo.'
+        : 'O ditado não começou. Ele precisa do microfone e do reconhecimento de voz do Firefox: tente de novo e aceite os dois.'), true);
       return;
     }
     voiced = true;
@@ -713,7 +727,8 @@
   // Traduz o trecho selecionado no editor. Devolve false se não houver seleção.
   async function useSelection() {
     if (!$('review').hidden) await editor('back'); // o trecho mostrado pela revisão não é uma seleção da pessoa
-    const { selected } = await editor('read', { nearby: 1 });
+    const { selected, error } = await editor('read', { nearby: 1 });
+    if (error && state.hasKey) sayProblem(error); // como numa página aberta antes de a extensão ser instalada
     if (!selected?.trim()) return false;
     closeReview();
     view('main');
@@ -1109,24 +1124,39 @@
       if (typedCommand() && !job && !ready && !voice && $('choices').hidden) say(commandHint());
     }, 150);
   });
-  chrome.runtime.onMessage.addListener(async (m) => {
-    if (m.type !== 'toggle' && m.type !== 'icon') {
+  async function act(type) {
+    if (type !== 'toggle' && type !== 'icon') {
       if ($('panel').hidden) await show(true, { selection: false });
-      if (m.type === 'review') { startReview(); return; }
-      if (m.type === 'edit') { startEdit(); return; }
+      if (type === 'review') { startReview(); return; }
+      if (type === 'edit') { startEdit(); return; }
       closeReview();
       view('main');
-      startVoice(m.type);
+      startVoice(type);
       return;
     }
     if (!$('panel').hidden && !$('useSelection').hidden) useSelection();
-    else if (!$('panel').hidden && m.type === 'toggle' && document.activeElement !== host) { // o cursor estava no editor
+    else if (!$('panel').hidden && type === 'toggle' && document.activeElement !== host) { // o cursor estava no editor
       if (!$('review').hidden) { showCard(0); return; }
       view('main');
       input.focus();
     }
     else show($('panel').hidden);
-  });
+  }
+  chrome.runtime.onMessage.addListener((m) => { act(m.type); });
+  // No Firefox, Alt+letra abre um menu se alguma letra dele coincidir, antes de chegar aos atalhos da extensão. A página recebe a tecla primeiro.
+  if (FIREFOX) {
+    let keys = {};
+    const readKeys = () => background('keys').then((k) => { keys = k; }).catch(() => {});
+    readKeys();
+    window.addEventListener('focus', readKeys); // a pessoa pode ter trocado os atalhos em outra aba
+    window.addEventListener('keydown', (e) => {
+      const type = e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !e.getModifierState('AltGraph') && keys[e.key.toUpperCase()];
+      if (!type || !e.isTrusted) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) act(type);
+    }, true);
+  }
   window.addEventListener('focus', () => { if (!$('panel').hidden) refresh(); });
   window.addEventListener('resize', () => { if (!$('panel').hidden) place(state.prefs.box); });
 

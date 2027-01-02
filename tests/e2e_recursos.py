@@ -151,7 +151,7 @@ def scenario(c, ext):
     doc("\\documentclass{a}\\usepackage{b}\n\\begin{document}\nx"); p.js(el("input") + ".focus()"); p.type("/tabela y"); p.enter(); ready("tabela")
     check("se o arquivo aberto tem preâmbulo, vale o dele", "\\usepackage{b}" in user() and "abntex2" not in user()); click("clear")
     del project["refs.bib"]
-    p.c.call("Page.reload", p.s); time.sleep(1); p.until("!!(window.view && document.querySelector('pten-panel'))", "recarregada", 20)
+    p.reload(); time.sleep(1); p.until("!!(window.view && document.querySelector('pten-panel'))", "recarregada", 20)
     click("launcher"); p.until("!" + el("panel") + ".hidden", "abre"); time.sleep(.3)
     p.type("/cite Silva"); p.enter(); p.until(status + ".includes('.bib')", "sem .bib")
     check("projeto sem .bib: explica", "não tem" in p.js(status) and p.js(el("insert") + ".disabled") is True, p.js(status))

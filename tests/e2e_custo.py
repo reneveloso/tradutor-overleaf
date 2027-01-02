@@ -70,7 +70,7 @@ def scenario(c, ext):
     check("pedidos simultâneos não apagam a conta uns dos outros", abs(total() - before - 5 * 0.044) < 1e-6, total() - before)
     opt.js("""chrome.storage.local.get('spend').then(({spend}) => { const d = new Date(); const day = PTEN.monthBefore(PTEN.dayOf(d)) + '-15';
         return chrome.storage.local.set({spend: {[day]: {'claude-sonnet-5-6': {usd: 3.5, count: 7}}, ...spend}}) }).then(() => 1)""")
-    opt.c.call("Page.reload", opt.s); time.sleep(.5); opt.until("document.body?.dataset.ready === '1'", "opções recarregadas")
+    opt.reload(); time.sleep(.5); opt.until("document.body?.dataset.ready === '1'", "opções recarregadas")
     text = opt.js("document.getElementById('spend').innerText")
     check("Opções mostra hoje, este mês, o mês passado e cada modelo", all(x in text for x in ("Hoje", "Este mês", "Claude Opus 5.6", "Mês passado", "US$ 3,50")), text)
     opt.js("document.getElementById('spend').scrollIntoView()"); opt.shot("gasto-opcoes")
@@ -87,7 +87,12 @@ def scenario(c, ext):
     check("depois de uma pausa, o pedido já leva a versão atual", "Versao dois." in fixed() and "Versao um." not in fixed() and len(downloads) == n + 1, (downloads, fixed()[-300:]))
     check("sem traduzir de novo o que já estava na janela", api_requests[-1]["messages"][0]["content"].split("<source>\n")[1].startswith("Sete."))
     check("e a cópia nova fica guardada", any(f["text"] == "Versao dois." for f in stored()["files"]))
-    click("tools"); p.js(el("files") + ".querySelectorAll('input')[1].click()"); click("tools"); time.sleep(.3)
+    # Clicar direto numa opção, ao voltar de outra janela, dispara a releitura dos dados no mesmo instante.
+    back = lambda what: (p.js(f"window.dispatchEvent(new Event('focus')); {what}.click()"), time.sleep(.4))
+    click("tools"); back(el("files") + ".querySelectorAll('input')[1]")
+    check("desmarcar um arquivo ao voltar de outra janela vale", p.js("[..." + el("files") + ".querySelectorAll('input')].map((x) => x.checked)") == [True, False])
+    click("tools"); back(el("direct"))
+    check("ligar o modo direto ao voltar de outra janela também", p.js(el("direct") + ".checked") is True); click("direct"); time.sleep(.2)
     project["novo.tex"] = "Arquivo novo."; project["main.tex"] = "Versao tres."; pause()
     write("Oito.", "com arquivo novo"); files = {f["name"]: f["on"] for f in stored()["files"]}
     check("arquivo desmarcado continua fora, e um novo não entra sem você marcar", files == {"main.tex": True, "cap.tex": False, "novo.tex": False} and "Arquivo novo." not in fixed(), files)

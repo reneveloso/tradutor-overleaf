@@ -38,6 +38,12 @@ async function renderSpend() {
 renderSpend();
 chrome.storage.onChanged.addListener((changes) => { if (changes.spend) renderSpend(); });
 
+if (chrome.runtime.getURL('').startsWith('moz-')) { // o Firefox tem outra tela de atalhos
+  const open = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Trocar os atalhos' });
+  open.addEventListener('click', () => chrome.commands.openShortcutSettings());
+  $('shortcuts').replaceChildren('Atalhos: Alt+T, Alt+R, Alt+V e Alt+C.', document.createElement('br'), open);
+}
+
 const showOpacity = () => { $('opacityValue').textContent = $('opacity').value; };
 
 (async () => {
@@ -61,7 +67,7 @@ $('form').addEventListener('submit', async (e) => {
   const allowed = (provider) => $(ACCESS[provider].consent).checked;
   const problem = PTEN.keyProblem('anthropic', key('anthropic')) || PTEN.keyProblem('openai', key('openai'));
   if (problem) { say(problem); return; }
-  // Precisa vir antes de qualquer await: o Chrome só aceita o pedido logo depois do clique.
+  // Precisa vir antes de qualquer await: o navegador só aceita o pedido logo depois do clique.
   const granted = !key('openai') || !allowed('openai')
     || await chrome.permissions.request({ origins: ['https://api.openai.com/*'] }).catch(() => false);
   await chrome.storage.local.set({
